@@ -8,8 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record TransferOutcomePollingProperties(Duration statusPollInterval, Duration statusTimeout) {
 
   public TransferOutcomePollingProperties {
-    Utilities.validatePositiveWholeSeconds("status-poll-interval", statusPollInterval);
-    Utilities.validatePositiveWholeSeconds("status-timeout", statusTimeout);
-    Utilities.validateTimeoutAtLeastPollInterval("status-timeout", statusTimeout, statusPollInterval);
+    Utilities.validateAtLeastOneSecond("status-poll-interval", statusPollInterval);
+    Utilities.validateAtLeastOneSecond("status-timeout", statusTimeout);
+    Utilities.validateDurationGreaterThan("status-timeout", statusTimeout, statusPollInterval);
   }
 }

@@ -15,7 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -32,12 +32,22 @@ public class TransferOutcomeCollector {
   private final TransferOutcomePollingProperties properties;
   private final Clock clock;
 
+  @Autowired
   public TransferOutcomeCollector(
     MigrationFileExecutionTransferOutcomeService transferOutcomeService,
     PuMigrationService puMigrationService,
     MigrationFileExecutionTransferOutcomeValidator validator,
+    TransferOutcomePollingProperties properties
+  ) {
+    this(transferOutcomeService, puMigrationService, validator, properties, Clock.system(Constants.ZONEID));
+  }
+
+  TransferOutcomeCollector(
+    MigrationFileExecutionTransferOutcomeService transferOutcomeService,
+    PuMigrationService puMigrationService,
+    MigrationFileExecutionTransferOutcomeValidator validator,
     TransferOutcomePollingProperties properties,
-    @Qualifier("transferOutcomeClock") Clock clock
+    Clock clock
   ) {
     this.transferOutcomeService = transferOutcomeService;
     this.puMigrationService = puMigrationService;

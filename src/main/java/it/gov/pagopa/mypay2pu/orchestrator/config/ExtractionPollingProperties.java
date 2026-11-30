@@ -13,7 +13,7 @@ public record ExtractionPollingProperties(Duration statusPollInterval, Duration 
   private static final Duration MIN_TIMEOUT = Duration.ofMinutes(30);
 
   public ExtractionPollingProperties {
-    Utilities.validateWholeSecondsAtLeast("status-poll-interval", statusPollInterval, MIN_POLL_INTERVAL);
+    Utilities.validateDurationAtLeast("status-poll-interval", statusPollInterval, MIN_POLL_INTERVAL);
     validateTimeout("status-timeout", statusTimeout, statusPollInterval);
     if (timeouts == null || timeouts.defaults() == null) {
       throw new IllegalArgumentException("timeouts.defaults must define short-running and long-running");
@@ -42,7 +42,7 @@ public record ExtractionPollingProperties(Duration statusPollInterval, Duration 
   }
 
   private static void validateTimeout(String name, Duration timeout, Duration interval) {
-    Utilities.validateWholeSecondsAtLeast(name, timeout, MIN_TIMEOUT);
-    Utilities.validateTimeoutAtLeastPollInterval(name, timeout, interval);
+    Utilities.validateDurationAtLeast(name, timeout, MIN_TIMEOUT);
+    Utilities.validateDurationGreaterThan(name, timeout, interval);
   }
 }

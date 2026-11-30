@@ -2,7 +2,6 @@ package it.gov.pagopa.mypay2pu.orchestrator.service;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.TransferOutcomePollingProperties;
-import it.gov.pagopa.mypay2pu.orchestrator.config.TransferOutcomeConfiguration;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
@@ -30,6 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.web.client.ResourceAccessException;
 
@@ -54,10 +54,30 @@ class TransferOutcomeCollectorTest {
   }
 
   @Test
-  void givenApplicationTimeZoneWhenTransferOutcomeClockThenUsesConfiguredZone() {
-    Clock clock = new TransferOutcomeConfiguration().transferOutcomeClock();
+  void givenNoClockBeanWhenCollectThenUsesSystemTime() {
+    MigrationFileExecution pending = file(WAITING_PU);
+    pending.setUploadCompletedAt(LocalDateTime.now(Constants.ZONEID));
+    Uploads completed = upload(UploadsStatusEnum.COMPLETED);
+    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(completed);
+    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of());
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, completed, List.of())).thenReturn(file(COMPLETED));
 
-    assertEquals(Constants.ZONEID, clock.getZone());
+    try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+      context.registerBean(MigrationFileExecutionTransferOutcomeService.class, () -> transferOutcomeServiceMock);
+      context.registerBean(PuMigrationService.class, () -> puMigrationServiceMock);
+      context.registerBean(MigrationFileExecutionTransferOutcomeValidator.class);
+      context.registerBean(TransferOutcomePollingProperties.class,
+        () -> new TransferOutcomePollingProperties(Duration.ofSeconds(1), Duration.ofHours(12)));
+      context.register(TransferOutcomeCollector.class);
+      context.refresh();
+
+      assertTrue(context.getBeansOfType(Clock.class).isEmpty());
+      context.getBean(TransferOutcomeCollector.class).collect(pending);
+    }
+
+    verify(puMigrationServiceMock).getMigrationUpload(42L);
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
   }
 
   @ParameterizedTest

@@ -142,7 +142,7 @@ See [application.yml](src/main/resources/application.yml) for each configurable 
 | `EXTRACTION_TIMEOUT_SHORT_RUNNING` | Timeout for the short-running profile | `30m` |
 | `EXTRACTION_TIMEOUT_LONG_RUNNING` | Timeout for the long-running profile | `1h` |
 
-The polling interval and timeouts must be whole seconds. The interval must be at least `10s`; each
+Fractional seconds are allowed. The polling interval must be at least `10s`; each
 timeout must be at least `30m` and no shorter than the interval. Assign file types to one of the two
 timeout profiles using Spring properties, for example:
 
@@ -166,8 +166,8 @@ The collector uses the `orchestrator.transfer-outcome` configuration prefix.
 
 | ENV | DESCRIPTION | DEFAULT |
 |---|---|---|
-| `TRANSFER_OUTCOME_STATUS_POLL_INTERVAL` | Delay between PU upload/detail checks; positive whole seconds | `30s` |
-| `TRANSFER_OUTCOME_STATUS_TIMEOUT` | Maximum wait from persisted upload acceptance; positive whole seconds, at least the polling interval | `PT3H` |
+| `TRANSFER_OUTCOME_STATUS_POLL_INTERVAL` | Delay between PU upload/detail checks; at least `1s`, fractional seconds allowed | `30s` |
+| `TRANSFER_OUTCOME_STATUS_TIMEOUT` | Maximum wait from persisted upload acceptance; at least `1s` and no shorter than the polling interval, fractional seconds allowed | `PT3H` |
 
 #### 🔑 keys
 | ENV                   | DESCRIPTION                                                                         | DEFAULT |

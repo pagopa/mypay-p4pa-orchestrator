@@ -235,22 +235,23 @@ class ExtractionPollingPropertiesTest {
   private static Stream<Arguments> validDurations() {
     return Stream.of(
       Arguments.of(Duration.ofSeconds(10), Duration.ofMinutes(30)),
+      Arguments.of(Duration.ofMillis(10500), Duration.ofMillis(1800500)),
       Arguments.of(Duration.ofMinutes(30), Duration.ofMinutes(30)),
       Arguments.of(Duration.ofSeconds(30), Duration.ofHours(4))
     );
   }
 
   private static Stream<Arguments> invalidDurations() {
-    String intervalMessage = "status-poll-interval must be a whole number of seconds and at least 10 seconds";
-    String timeoutMessage = "status-timeout must be a whole number of seconds and at least 1800 seconds";
+    String intervalMessage = "status-poll-interval must be at least 10 seconds";
+    String timeoutMessage = "status-timeout must be at least 1800 seconds";
     return Stream.of(
       Arguments.of(null, Duration.ofMinutes(30), intervalMessage),
       Arguments.of(Duration.ZERO, Duration.ofMinutes(30), intervalMessage),
       Arguments.of(Duration.ofSeconds(9), Duration.ofMinutes(30), intervalMessage),
-      Arguments.of(Duration.ofMillis(10500), Duration.ofMinutes(30), intervalMessage),
+      Arguments.of(Duration.ofMillis(9999), Duration.ofMinutes(30), intervalMessage),
       Arguments.of(Duration.ofSeconds(10), null, timeoutMessage),
       Arguments.of(Duration.ofSeconds(10), Duration.ofSeconds(1799), timeoutMessage),
-      Arguments.of(Duration.ofSeconds(10), Duration.ofMillis(1800500), timeoutMessage),
+      Arguments.of(Duration.ofSeconds(10), Duration.ofMillis(1799999), timeoutMessage),
       Arguments.of(Duration.ofSeconds(1801), Duration.ofSeconds(1800),
         "status-timeout must be at least status-poll-interval")
     );
@@ -259,9 +260,9 @@ class ExtractionPollingPropertiesTest {
   private static Stream<Arguments> invalidProfiles() {
     return Stream.of(
       Arguments.of(Duration.ofSeconds(10), Duration.ofSeconds(1799), true,
-        "must be a whole number of seconds and at least 1800 seconds"),
-      Arguments.of(Duration.ofSeconds(10), Duration.ofMillis(1800500), false,
-        "must be a whole number of seconds and at least 1800 seconds"),
+        "must be at least 1800 seconds"),
+      Arguments.of(Duration.ofSeconds(10), Duration.ofMillis(1799999), false,
+        "must be at least 1800 seconds"),
       Arguments.of(Duration.ofSeconds(1801), Duration.ofSeconds(1800), true,
         "must be at least status-poll-interval")
     );

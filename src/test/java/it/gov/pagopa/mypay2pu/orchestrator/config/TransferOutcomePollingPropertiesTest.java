@@ -20,6 +20,23 @@ class TransferOutcomePollingPropertiesTest {
   }
 
   @ParameterizedTest
+  @MethodSource("fractionalDurations")
+  void givenFractionalDurationsWhenConstructThenKeepsConfiguredValues(Duration interval, Duration timeout) {
+    TransferOutcomePollingProperties properties = new TransferOutcomePollingProperties(interval, timeout);
+
+    assertEquals(interval, properties.statusPollInterval());
+    assertEquals(timeout, properties.statusTimeout());
+  }
+
+  static Stream<Arguments> fractionalDurations() {
+    return Stream.of(
+      Arguments.of(Duration.ofMillis(1500), Duration.ofHours(12)),
+      Arguments.of(Duration.ofSeconds(30), Duration.ofMillis(30001)),
+      Arguments.of(Duration.ofSeconds(1, 1), Duration.ofSeconds(1, 1))
+    );
+  }
+
+  @ParameterizedTest
   @MethodSource("invalidDurations")
   void givenInvalidDurationsWhenConstructThenRejectsConfiguration(Duration interval, Duration timeout) {
     assertThrows(IllegalArgumentException.class, () -> new TransferOutcomePollingProperties(interval, timeout));
@@ -29,9 +46,9 @@ class TransferOutcomePollingPropertiesTest {
     return Stream.of(Arguments.of(null, Duration.ofHours(12)),
       Arguments.of(Duration.ZERO, Duration.ofHours(12)),
       Arguments.of(Duration.ofSeconds(-1), Duration.ofHours(12)),
-      Arguments.of(Duration.ofMillis(1500), Duration.ofHours(12)),
+      Arguments.of(Duration.ofMillis(999), Duration.ofHours(12)),
       Arguments.of(Duration.ofSeconds(30), null),
       Arguments.of(Duration.ofSeconds(30), Duration.ofSeconds(10)),
-      Arguments.of(Duration.ofSeconds(30), Duration.ofMillis(30001)));
+      Arguments.of(Duration.ofSeconds(30), Duration.ofMillis(29999)));
   }
 }
