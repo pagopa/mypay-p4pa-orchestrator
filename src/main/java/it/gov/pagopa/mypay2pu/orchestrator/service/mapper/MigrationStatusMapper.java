@@ -31,6 +31,12 @@ public class MigrationStatusMapper {
 
   private final MigrationStatusResolver migrationStatusResolver;
 
+  private static final Set<MigrationFileExecutionStatus> TERMINAL_FILE_STATUSES = EnumSet.of(
+    MigrationFileExecutionStatus.COMPLETED,
+    MigrationFileExecutionStatus.WARNING,
+    MigrationFileExecutionStatus.FAILED
+  );
+
   private static final Set<MigrationFileExecutionDetailStatus> TERMINAL_DETAIL_STATUSES = EnumSet.of(
     MigrationFileExecutionDetailStatus.COMPLETED,
     MigrationFileExecutionDetailStatus.PARTIAL,
@@ -162,9 +168,7 @@ public class MigrationStatusMapper {
   }
 
   private boolean hasFinalTransferOutcome(MigrationFileExecution file, List<MigrationFileExecutionDetail> details) {
-    return (file.getStatus() == MigrationFileExecutionStatus.COMPLETED
-      || file.getStatus() == MigrationFileExecutionStatus.WARNING
-      || file.getStatus() == MigrationFileExecutionStatus.FAILED)
+    return TERMINAL_FILE_STATUSES.contains(file.getStatus())
       && (file.getUploadStatus() == UploadsStatusEnum.COMPLETED || file.getUploadStatus() == UploadsStatusEnum.ERROR)
       && !details.isEmpty()
       && details.stream().allMatch(detail -> TERMINAL_DETAIL_STATUSES.contains(detail.getStatus())

@@ -12,7 +12,9 @@ import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.dao.DataAccessException;
@@ -22,6 +24,15 @@ import org.springframework.util.StringUtils;
 /** Executes a migration action asynchronously and persists its terminal outcome. */
 @Component
 public class MigrationActionExecutor {
+
+  private static final Set<MigrationAction> MIGRATION_ACTIONS_EXPORTING = EnumSet.of(
+    MigrationAction.EXPORT,
+    MigrationAction.COMPLETE
+  );
+  private static final Set<OrchestrationMode> ORCHESTRATION_MODES_EXPORTING = EnumSet.of(
+    OrchestrationMode.FULL,
+    OrchestrationMode.DELTA
+  );
 
   private final MigrationFacadeService migrationFacadeService;
   private final MigrationExecutionRepository migrationExecutionRepository;
@@ -62,8 +73,8 @@ public class MigrationActionExecutor {
     } else {
       applyTransferOutcome(execution);
     }
-    if ((execution.getAction() == MigrationAction.EXPORT || execution.getAction() == MigrationAction.COMPLETE)
-      && (execution.getOrchestrationMode() == OrchestrationMode.FULL || execution.getOrchestrationMode() == OrchestrationMode.DELTA)
+    if (MIGRATION_ACTIONS_EXPORTING.contains(execution.getAction())
+      && ORCHESTRATION_MODES_EXPORTING.contains(execution.getOrchestrationMode())
     ) {
       execution.setLastSuccessfulExtractionAt(execution.getDateTo());
     }

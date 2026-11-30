@@ -17,8 +17,6 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationOperation;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.AfterEach;
-import org.mockito.Mockito;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -50,13 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MigrationPlanExecutorServiceTest {
 
-  private final TransferOutcomeCollector transferOutcomeCollectorMock = Mockito.mock(TransferOutcomeCollector.class);
-  private final MigrationPlanExecutorService planExecutor = new MigrationPlanExecutorService(Tracer.NOOP, transferOutcomeCollectorMock);
-
-  @AfterEach
-  void verifyMocks() {
-    Mockito.verifyNoMoreInteractions(transferOutcomeCollectorMock);
-  }
+  private final MigrationPlanExecutorService planExecutor = new MigrationPlanExecutorService(Tracer.NOOP);
 
   @Test
   void givenMigrationPlanWhenValidateThenVisitEveryFileTypeOnceWithoutCycles() {
@@ -198,7 +190,7 @@ class MigrationPlanExecutorServiceTest {
       Slf4JEventListener listener = new Slf4JEventListener();
       Tracer tracer = new OtelTracer(otelTracer, new OtelCurrentTraceContext(), listener::onEvent);
       ContextStorage storage = new EventPublishingContextWrapper(listener::onEvent).apply(ContextStorage.get());
-      MigrationPlanExecutorService tracedPlanExecutor = new MigrationPlanExecutorService(tracer, transferOutcomeCollectorMock);
+      MigrationPlanExecutorService tracedPlanExecutor = new MigrationPlanExecutorService(tracer);
       ThreadPoolTaskExecutor executor = (ThreadPoolTaskExecutor) new AsyncConfiguration()
         .orchestratorTaskExecutor(1, 1, 10, tracer);
       executor.initialize();
@@ -275,12 +267,10 @@ class MigrationPlanExecutorServiceTest {
   void givenParentTransferOutcomeWhenExecuteThenAwaitsItBeforeStartingChild(MigrationAction action) {
     UUID migrationId = UUID.randomUUID();
     AtomicBoolean transferOutcomeAvailable = new AtomicBoolean();
-    Mockito.doAnswer(invocation -> {
+    MigrationOperation parent = operation(MigrationFileType.ORGANIZATIONS, request -> {
+      assertFalse(transferOutcomeAvailable.get());
       transferOutcomeAvailable.set(true);
-      return null;
-    }).when(transferOutcomeCollectorMock).collect(migrationId, MigrationFileType.ORGANIZATIONS);
-    MigrationOperation parent = operation(MigrationFileType.ORGANIZATIONS,
-      request -> assertFalse(transferOutcomeAvailable.get()));
+    });
     MigrationOperation child = operation(MigrationFileType.ORG_SIL_SERVICES,
       request -> assertTrue(transferOutcomeAvailable.get()));
 
@@ -289,8 +279,7 @@ class MigrationPlanExecutorServiceTest {
         .migrationId(migrationId).action(action),
       Map.of(MigrationFileType.ORGANIZATIONS, parent, MigrationFileType.ORG_SIL_SERVICES, child));
 
-    Mockito.verify(transferOutcomeCollectorMock).collect(migrationId, MigrationFileType.ORGANIZATIONS);
-    Mockito.verify(transferOutcomeCollectorMock).collect(migrationId, MigrationFileType.ORG_SIL_SERVICES);
+    assertTrue(transferOutcomeAvailable.get());
   }
 
   @Test
@@ -298,12 +287,16 @@ class MigrationPlanExecutorServiceTest {
     UUID migrationId = UUID.randomUUID();
     Set<MigrationFileType> executed = ConcurrentHashMap.newKeySet();
     ConflictException failure = new ConflictException("TRANSFER_OUTCOME_PU_FAILED", "parent failed");
-    Mockito.doThrow(failure).when(transferOutcomeCollectorMock).collect(migrationId, MigrationFileType.DEBT_POSITIONS_TYPE_ORG);
     Map<MigrationFileType, MigrationOperation> operations = operations(executed,
       MigrationFileType.ORGANIZATIONS,
       MigrationFileType.DEBT_POSITIONS_TYPE_ORG,
       MigrationFileType.DEBT_POSITIONS,
       MigrationFileType.ORG_SIL_SERVICES);
+    operations.put(MigrationFileType.DEBT_POSITIONS_TYPE_ORG,
+      operation(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, request -> {
+        executed.add(MigrationFileType.DEBT_POSITIONS_TYPE_ORG);
+        throw failure;
+      }));
     MigrationRequestDto request = request(operations.keySet().toArray(MigrationFileType[]::new))
       .migrationId(migrationId).action(MigrationAction.TRANSFER);
 
@@ -312,9 +305,6 @@ class MigrationPlanExecutorServiceTest {
     assertSame(failure, thrown);
     assertEquals(Set.of(MigrationFileType.ORGANIZATIONS, MigrationFileType.DEBT_POSITIONS_TYPE_ORG,
       MigrationFileType.ORG_SIL_SERVICES), executed);
-    Mockito.verify(transferOutcomeCollectorMock).collect(migrationId, MigrationFileType.ORGANIZATIONS);
-    Mockito.verify(transferOutcomeCollectorMock).collect(migrationId, MigrationFileType.DEBT_POSITIONS_TYPE_ORG);
-    Mockito.verify(transferOutcomeCollectorMock).collect(migrationId, MigrationFileType.ORG_SIL_SERVICES);
   }
 
   @Test
@@ -326,7 +316,6 @@ class MigrationPlanExecutorServiceTest {
       operations(executed, MigrationFileType.ORGANIZATIONS));
 
     assertEquals(Set.of(MigrationFileType.ORGANIZATIONS), executed);
-    Mockito.verifyNoInteractions(transferOutcomeCollectorMock);
   }
 
   private void visitPlan(MigrationFileType fileType, Set<MigrationFileType> visited) {

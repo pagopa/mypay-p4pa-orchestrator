@@ -30,8 +30,6 @@ class MigrationFacadeServiceTest {
   @Mock
   private ApplicationContext applicationContextMock;
   @Mock
-  private TransferOutcomeCollector transferOutcomeCollectorMock;
-  @Mock
   private MigrationExportOperation organizationsExportMock;
   @Mock
   private MigrationExportOperation orgSilServicesExportMock;
@@ -65,14 +63,13 @@ class MigrationFacadeServiceTest {
       "debtPositionsTransfer", debtPositionsTransferMock
     ));
 
-    facade = new MigrationFacadeService(new MigrationPlanExecutorService(Tracer.NOOP, transferOutcomeCollectorMock), applicationContextMock);
+    facade = new MigrationFacadeService(new MigrationPlanExecutorService(Tracer.NOOP), applicationContextMock);
   }
 
   @AfterEach
   void verifyMocks() {
     verifyNoMoreInteractions(
       applicationContextMock,
-      transferOutcomeCollectorMock,
       organizationsExportMock,
       orgSilServicesExportMock,
       debtPositionsExportMock,
@@ -90,7 +87,6 @@ class MigrationFacadeServiceTest {
     facade.execute(request);
 
     verify(debtPositionsTransferMock).execute(same(request));
-    verify(transferOutcomeCollectorMock).collect(null, MigrationFileType.DEBT_POSITIONS);
   }
 
   @Test
@@ -115,10 +111,12 @@ class MigrationFacadeServiceTest {
     verify(organizationsTransferMock).execute(same(request));
     verify(orgSilServicesExportMock).execute(same(request));
     verify(orgSilServicesTransferMock).execute(same(request));
-    InOrder order = inOrder(transferOutcomeCollectorMock, orgSilServicesTransferMock);
-    order.verify(transferOutcomeCollectorMock).collect(null, MigrationFileType.ORGANIZATIONS);
+    InOrder order = inOrder(organizationsExportMock, organizationsTransferMock,
+      orgSilServicesExportMock, orgSilServicesTransferMock);
+    order.verify(organizationsExportMock).execute(same(request));
+    order.verify(organizationsTransferMock).execute(same(request));
+    order.verify(orgSilServicesExportMock).execute(same(request));
     order.verify(orgSilServicesTransferMock).execute(same(request));
-    order.verify(transferOutcomeCollectorMock).collect(null, MigrationFileType.ORG_SIL_SERVICES);
   }
 
   private MigrationRequestDto request(MigrationAction action, MigrationFileType... fileTypes) {

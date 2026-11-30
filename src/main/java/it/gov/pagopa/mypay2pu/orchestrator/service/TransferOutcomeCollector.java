@@ -1,6 +1,5 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service;
 
-import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.TransferOutcomePollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
@@ -15,7 +14,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -23,7 +21,7 @@ import org.springframework.util.StringUtils;
 
 import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.FAILED;
 
-/** Waits for one PU upload on the existing asynchronous DAG worker. */
+/** Waits for the supplied file's PU upload on the existing asynchronous DAG worker. */
 @Service
 @Slf4j
 public class TransferOutcomeCollector {
@@ -48,8 +46,7 @@ public class TransferOutcomeCollector {
     this.clock = clock;
   }
 
-  public void collect(UUID migrationId, MigrationFileType fileType) {
-    MigrationFileExecution file = transferOutcomeService.findRequiredByMigrationIdAndFileType(migrationId, fileType);
+  public void collect(MigrationFileExecution file) {
     if (validator.isCompleted(file)) {
       requireSuccessfulOutcome(file);
       return;
@@ -70,12 +67,10 @@ public class TransferOutcomeCollector {
     while (true) {
       checkDeadline(deadline, file);
       Uploads upload = puMigrationService.getMigrationUpload(file.getUploadId());
-      checkDeadline(deadline, file);
       validator.validateUpload(file, upload);
       List<UploadDetails> details = upload.getStatus() == UploadsStatusEnum.PROCESSING
         || upload.getStatus() == UploadsStatusEnum.COMPLETED
         ? puMigrationService.getMigrationUploadDetails(file.getUploadId()) : List.of();
-      checkDeadline(deadline, file);
       MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
       if (validator.isCompleted(updated)) {
         return updated;
