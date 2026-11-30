@@ -8,6 +8,9 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionRepository;
+import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
@@ -42,17 +45,20 @@ class MigrationActionExecutorTest {
   private MigrationFacadeService migrationFacadeServiceMock;
   @Mock
   private MigrationExecutionRepository migrationExecutionRepositoryMock;
+  @Mock
+  private MigrationFileExecutionRepository migrationFileExecutionRepositoryMock;
 
   private MigrationActionExecutor executor;
 
   @BeforeEach
   void setUp() {
-    executor = new MigrationActionExecutor(migrationFacadeServiceMock, migrationExecutionRepositoryMock);
+    executor = new MigrationActionExecutor(migrationFacadeServiceMock, migrationExecutionRepositoryMock,
+      migrationFileExecutionRepositoryMock, new MigrationStatusResolver());
   }
 
   @AfterEach
   void verifyMocks() {
-    verifyNoMoreInteractions(migrationFacadeServiceMock, migrationExecutionRepositoryMock);
+    verifyNoMoreInteractions(migrationFacadeServiceMock, migrationExecutionRepositoryMock, migrationFileExecutionRepositoryMock);
   }
 
   @ParameterizedTest
@@ -60,6 +66,10 @@ class MigrationActionExecutorTest {
   void givenSuccessfulActionWhenExecuteThenPersistsCompletedMigration(MigrationAction action) {
     MigrationRequestDto request = new MigrationRequestDto().action(action);
     MigrationExecution execution = execution(action);
+    if (action != MigrationAction.EXPORT) {
+      when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+        .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED)));
+    }
 
     assertTrue(executor.execute(request, execution).isDone());
 
@@ -72,6 +82,9 @@ class MigrationActionExecutorTest {
       execution.getLastSuccessfulExtractionAt());
     verify(migrationFacadeServiceMock).execute(same(request));
     verify(migrationExecutionRepositoryMock).save(same(execution));
+    if (action != MigrationAction.EXPORT) {
+      verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    }
   }
 
   @ParameterizedTest
@@ -81,6 +94,10 @@ class MigrationActionExecutorTest {
     MigrationExecution execution = execution(action);
     IllegalStateException failure = new IllegalStateException("operation failed");
     doThrow(failure).when(migrationFacadeServiceMock).execute(same(request));
+    if (action != MigrationAction.EXPORT) {
+      when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+        .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED)));
+    }
 
     assertSame(failure, assertThrows(IllegalStateException.class, () -> executor.execute(request, execution)));
 
@@ -89,6 +106,9 @@ class MigrationActionExecutorTest {
     assertEquals("operation failed", execution.getErrorMsg());
     verify(migrationFacadeServiceMock).execute(same(request));
     verify(migrationExecutionRepositoryMock).save(same(execution));
+    if (action != MigrationAction.EXPORT) {
+      verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    }
   }
 
   @ParameterizedTest
@@ -97,12 +117,19 @@ class MigrationActionExecutorTest {
     MigrationRequestDto request = new MigrationRequestDto().action(action);
     MigrationExecution execution = execution(action);
     execution.setOrchestrationMode(OrchestrationMode.DELTA);
+    if (action != MigrationAction.EXPORT) {
+      when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+        .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED)));
+    }
 
     executor.execute(request, execution);
 
     assertEquals(execution.getDateTo(), execution.getLastSuccessfulExtractionAt());
     verify(migrationFacadeServiceMock).execute(same(request));
     verify(migrationExecutionRepositoryMock).save(same(execution));
+    if (action != MigrationAction.EXPORT) {
+      verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    }
   }
 
   @Test
@@ -144,12 +171,15 @@ class MigrationActionExecutorTest {
     execution.setOrchestrationMode(mode);
     LocalDateTime previousCheckpoint = execution.getDateTo().minusDays(1);
     execution.setLastSuccessfulExtractionAt(previousCheckpoint);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED)));
 
     executor.execute(request, execution);
 
     assertEquals(previousCheckpoint, execution.getLastSuccessfulExtractionAt());
     verify(migrationFacadeServiceMock).execute(request);
     verify(migrationExecutionRepositoryMock).save(execution);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
   }
 
   @Test
@@ -158,6 +188,8 @@ class MigrationActionExecutorTest {
     MigrationExecution execution = execution(MigrationAction.COMPLETE);
     execution.setOrchestrationMode(OrchestrationMode.REJECTS_ONLY);
     execution.setDateTo(null);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED)));
 
     executor.execute(request, execution);
 
@@ -165,6 +197,7 @@ class MigrationActionExecutorTest {
     assertNull(execution.getLastSuccessfulExtractionAt());
     verify(migrationFacadeServiceMock).execute(request);
     verify(migrationExecutionRepositoryMock).save(execution);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
   }
 
   @ParameterizedTest
@@ -193,6 +226,8 @@ class MigrationActionExecutorTest {
     MigrationExecution execution = execution(MigrationAction.TRANSFER);
     ConflictException failure = new ConflictException("TRANSFER_INVALID_UPLOAD_RESPONSE", "invalid upload");
     doThrow(failure).when(migrationFacadeServiceMock).execute(same(request));
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED)));
 
     assertSame(failure, assertThrows(
       ConflictException.class,
@@ -204,6 +239,73 @@ class MigrationActionExecutorTest {
     assertEquals("invalid upload", execution.getErrorMsg());
     verify(migrationFacadeServiceMock).execute(same(request));
     verify(migrationExecutionRepositoryMock).save(same(execution));
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = MigrationFileExecutionStatus.class, names = {"COMPLETED", "WARNING"})
+  void givenSuccessfulTransferOutcomeWhenExecuteThenAggregatesRealOutcomeAndTransferSelection(MigrationFileExecutionStatus status) {
+    MigrationExecution execution = transferOutcomeExecution();
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(status)));
+
+    executor.execute(request, execution);
+
+    assertEquals(status == MigrationFileExecutionStatus.WARNING
+      ? MigrationExecutionStatus.WARNING : MigrationExecutionStatus.COMPLETED, execution.getStatus());
+    assertEquals(1, execution.getFileTypeCountCompleted());
+    assertEquals(execution.getFileTypes(), request.getFileTypesToInclude());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    verify(migrationExecutionRepositoryMock).save(execution);
+  }
+
+  @Test
+  void givenIncompleteTransferOutcomeWhenExecuteThenNeverMarksMigrationCompleted() {
+    MigrationExecution execution = transferOutcomeExecution();
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.WAITING_PU)));
+
+    IllegalStateException failure = assertThrows(IllegalStateException.class, () -> executor.execute(request, execution));
+
+    assertEquals("Migration has missing or unsuccessful PU transfer outcome", failure.getMessage());
+    assertEquals("TRANSFER_FAILED", execution.getErrorCode());
+    assertEquals(MigrationExecutionStatus.FAILED, execution.getStatus());
+    assertEquals(0, execution.getFileTypeCountCompleted());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationFileExecutionRepositoryMock, times(2)).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    verify(migrationExecutionRepositoryMock).save(execution);
+  }
+
+  @Test
+  void givenFailedTransferOutcomeWhenExecuteThenKeepsSpecificErrorAndCompletedSiblingCount() {
+    MigrationExecution execution = transferOutcomeExecution();
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
+    ConflictException cause = new ConflictException("TRANSFER_OUTCOME_PU_FAILED", "PU failed");
+    doThrow(cause).when(migrationFacadeServiceMock).execute(request);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.WARNING)));
+
+    assertSame(cause, assertThrows(ConflictException.class, () -> executor.execute(request, execution)));
+
+    assertEquals(MigrationExecutionStatus.FAILED, execution.getStatus());
+    assertEquals("TRANSFER_OUTCOME_PU_FAILED", execution.getErrorCode());
+    assertEquals(1, execution.getFileTypeCountCompleted());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    verify(migrationExecutionRepositoryMock).save(execution);
+  }
+
+  private MigrationExecution transferOutcomeExecution() {
+    return MigrationExecution.builder().id(UUID.randomUUID()).action(MigrationAction.TRANSFER)
+      .orchestrationMode(OrchestrationMode.FULL).status(MigrationExecutionStatus.RUNNING)
+      .fileTypes(List.of(MigrationFileType.ORGANIZATIONS)).fileTypeCountCompleted(0).build();
+  }
+
+  private MigrationFileExecution transferOutcomeFile(MigrationFileExecutionStatus status) {
+    return MigrationFileExecution.builder().fileType(MigrationFileType.ORGANIZATIONS).status(status).build();
   }
 
   private MigrationExecution execution(MigrationAction action) {

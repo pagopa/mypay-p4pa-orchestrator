@@ -342,7 +342,7 @@
           },
           "status" : {
             "$ref" : "#/components/schemas/MigrationFileExecutionStatus",
-            "description" : "Current shared file execution status"
+            "description" : "Extraction phase status for this file"
           },
           "extractionId" : {
             "type" : [ "string", "null" ]
@@ -374,7 +374,7 @@
       },
       "MigrationExportPhaseDto" : {
         "type" : "object",
-        "description" : "Export file details; the phase status mirrors the single migration status.",
+        "description" : "Export file details and independently aggregated extraction phase status.",
         "properties" : {
           "status" : {
             "$ref" : "#/components/schemas/MigrationExecutionStatus"
@@ -439,7 +439,7 @@
       },
       "MigrationTransferPhaseDto" : {
         "type" : "object",
-        "description" : "Transfer file details; the phase status mirrors the single migration status.",
+        "description" : "Transfer file details and independently aggregated PU processing status.",
         "properties" : {
           "status" : {
             "$ref" : "#/components/schemas/MigrationExecutionStatus"
@@ -491,10 +491,10 @@
             "type" : [ "string", "null" ],
             "format" : "date-time"
           },
-          "evidenceCollectedAt" : {
+          "transferOutcomeCollectedAt" : {
             "type" : [ "string", "null" ],
             "format" : "date-time",
-            "description" : "Latest updateDate among terminal migration file execution details (COMPLETED, PARTIAL, FAILED)"
+            "description" : "Latest detail updateDate, available only when the file is terminal and all details are terminal (COMPLETED, PARTIAL, FAILED) with complete row counts"
           }
         },
         "required" : [ "fileType", "status" ]

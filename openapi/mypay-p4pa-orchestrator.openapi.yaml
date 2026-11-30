@@ -253,7 +253,7 @@ components:
           $ref: '#/components/schemas/MigrationTransferPhaseDto'
     MigrationExportPhaseDto:
       type: object
-      description: Export file details; the phase status mirrors the single migration status.
+      description: Export file details and independently aggregated extraction phase status.
       required:
         - status
         - files
@@ -266,7 +266,7 @@ components:
             $ref: '#/components/schemas/ExportFileStatusDto'
     MigrationTransferPhaseDto:
       type: object
-      description: Transfer file details; the phase status mirrors the single migration status.
+      description: Transfer file details and independently aggregated PU processing status.
       required:
         - status
         - files
@@ -287,7 +287,7 @@ components:
         fileType:
           type: MigrationFileType
         status:
-          description: Current shared file execution status
+          description: Extraction phase status for this file
           $ref: '#/components/schemas/MigrationFileExecutionStatus'
         extractionId:
           type: string
@@ -339,8 +339,8 @@ components:
         uploadedAt:
           type: string
           format: date-time
-        evidenceCollectedAt:
-          description: Latest updateDate among terminal migration file execution details (COMPLETED, PARTIAL, FAILED)
+        transferOutcomeCollectedAt:
+          description: Latest detail updateDate, available only when the file is terminal and all details are terminal (COMPLETED, PARTIAL, FAILED) with complete row counts
           type: string
           format: date-time
     MigrationAction:
