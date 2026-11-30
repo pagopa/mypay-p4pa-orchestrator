@@ -117,27 +117,37 @@ class PuMigrationClientTest {
 
   @ParameterizedTest
   @MethodSource("invalidUploadResponses")
-  void givenInvalidUploadResponseWhenGetMigrationUploadThenRejectsResponse(Uploads upload) {
+  void givenNullUploadResponseWhenGetMigrationUploadThenReturnsResponseUnchanged(Uploads upload) {
     String orgIpaCode = "orgIpaCode";
     Long uploadId = 123L;
     Mockito.when(puMigrationApisHolderMock.getMigrationFileApi(ACCESS_TOKEN))
       .thenReturn(migrationApiMock);
     Mockito.when(migrationApiMock.getMigrationUpload(orgIpaCode, uploadId)).thenReturn(upload);
 
-    InvalidValueException failure = Assertions.assertThrows(InvalidValueException.class,
-      () -> puMigrationFileClient.getMigrationUpload(orgIpaCode, uploadId, ACCESS_TOKEN));
+    Uploads response = puMigrationFileClient.getMigrationUpload(orgIpaCode, uploadId, ACCESS_TOKEN);
 
-    Assertions.assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
-    Assertions.assertEquals("PU returned a missing upload or status for upload 123", failure.getMessage());
+    Assertions.assertSame(upload, response);
     Mockito.verify(puMigrationApisHolderMock).getMigrationFileApi(ACCESS_TOKEN);
     Mockito.verify(migrationApiMock).getMigrationUpload(orgIpaCode, uploadId);
   }
 
   static Stream<Arguments> invalidUploadResponses() {
-    return Stream.of(
-      Arguments.of((Uploads) null),
-      Arguments.of(new Uploads().uploadId(123L))
-    );
+    return Stream.of(Arguments.of((Uploads) null));
+  }
+
+  @Test
+  void givenUploadWithoutStatusWhenGetMigrationUploadThenReturnsPayloadWithoutFieldValidation() {
+    String orgIpaCode = "orgIpaCode";
+    Long uploadId = 123L;
+    Uploads expectedResponse = new Uploads().uploadId(uploadId);
+    Mockito.when(puMigrationApisHolderMock.getMigrationFileApi(ACCESS_TOKEN)).thenReturn(migrationApiMock);
+    Mockito.when(migrationApiMock.getMigrationUpload(orgIpaCode, uploadId)).thenReturn(expectedResponse);
+
+    Uploads response = puMigrationFileClient.getMigrationUpload(orgIpaCode, uploadId, ACCESS_TOKEN);
+
+    Assertions.assertSame(expectedResponse, response);
+    Mockito.verify(puMigrationApisHolderMock).getMigrationFileApi(ACCESS_TOKEN);
+    Mockito.verify(migrationApiMock).getMigrationUpload(orgIpaCode, uploadId);
   }
 
   @ParameterizedTest
@@ -167,24 +177,24 @@ class PuMigrationClientTest {
   }
 
   @ParameterizedTest
-  @MethodSource("invalidDetailResponses")
-  void givenInvalidDetailResponseWhenGetMigrationUploadDetailsThenRejectsResponse(List<UploadDetails> details) {
+  @MethodSource("detailResponsesWithoutValidation")
+  void givenNullBodyOrItemOrMissingRequiredFieldWhenGetMigrationUploadDetailsThenReturnsResponseUnchanged(
+    List<UploadDetails> details
+  ) {
     String orgIpaCode = "orgIpaCode";
     Long uploadId = 123L;
     Mockito.when(puMigrationApisHolderMock.getMigrationFileApi(ACCESS_TOKEN))
       .thenReturn(migrationApiMock);
     Mockito.when(migrationApiMock.getMigrationUploadDetails(orgIpaCode, uploadId)).thenReturn(details);
 
-    InvalidValueException failure = Assertions.assertThrows(InvalidValueException.class,
-      () -> puMigrationFileClient.getMigrationUploadDetails(orgIpaCode, uploadId, ACCESS_TOKEN));
+    List<UploadDetails> response = puMigrationFileClient.getMigrationUploadDetails(orgIpaCode, uploadId, ACCESS_TOKEN);
 
-    Assertions.assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
-    Assertions.assertEquals("PU returned invalid details for upload 123", failure.getMessage());
+    Assertions.assertSame(details, response);
     Mockito.verify(puMigrationApisHolderMock).getMigrationFileApi(ACCESS_TOKEN);
     Mockito.verify(migrationApiMock).getMigrationUploadDetails(orgIpaCode, uploadId);
   }
 
-  static Stream<Arguments> invalidDetailResponses() {
+  static Stream<Arguments> detailResponsesWithoutValidation() {
     return Stream.of(
       Arguments.of((List<UploadDetails>) null),
       Arguments.of(Collections.singletonList(null)),

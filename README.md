@@ -54,13 +54,12 @@ That phase replaces each observed detail's metadata with the current PU
 Details absent from a snapshot are not updated. Correlation uses the unique
 exported `fileName`, which must match the PU detail's `fileName` exactly.
 It does not infer matches from base names, file sizes or previously stored PU IDs.
-The PU connector rejects missing upload responses or statuses with
-`TRANSFER_OUTCOME_INVALID_RESPONSE`. Matching the returned upload ID to the
-persisted file execution remains an outcome-domain validation.
-The details connector validates all required `UploadDetails` fields (`uploadId`,
-`organizationId`, `ingestionFlowFileType`, `filePathName`, `fileName`, `fileSize`,
-`status`) and rejects missing bodies or null items. Empty arrays remain valid.
-Generated model annotations are not automatically enforced by the REST client.
+The PU connector returns upload and detail responses unchanged, without
+additional null checks on response bodies, array items or DTO fields.
+Response validity is trusted to PU's contract and server-side validation.
+Matching the returned upload ID to the persisted file execution remains an
+outcome-domain validation.
+This does not enable automatic response Bean Validation in the REST client.
 The outcome domain additionally requires `uploadDetailId`, a non-blank file name
 and membership of the expected upload.
 Consistency of detail identifiers, file sizes and terminal detail data across PU
