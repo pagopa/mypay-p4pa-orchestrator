@@ -167,7 +167,7 @@ The collector uses the `orchestrator.transfer-outcome` configuration prefix.
 | ENV | DESCRIPTION | DEFAULT |
 |---|---|---|
 | `TRANSFER_OUTCOME_STATUS_POLL_INTERVAL` | Delay between PU upload/detail checks; positive whole seconds | `30s` |
-| `TRANSFER_OUTCOME_STATUS_TIMEOUT` | Maximum wait from persisted upload acceptance; positive whole seconds, at least the polling interval | `PT12H` |
+| `TRANSFER_OUTCOME_STATUS_TIMEOUT` | Maximum wait from persisted upload acceptance; positive whole seconds, at least the polling interval | `PT3H` |
 
 #### 🔑 keys
 | ENV                   | DESCRIPTION                                                                         | DEFAULT |

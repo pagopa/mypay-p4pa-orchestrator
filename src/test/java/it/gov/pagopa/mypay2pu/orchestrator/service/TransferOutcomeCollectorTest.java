@@ -2,11 +2,13 @@ package it.gov.pagopa.mypay2pu.orchestrator.service;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.TransferOutcomePollingProperties;
+import it.gov.pagopa.mypay2pu.orchestrator.config.TransferOutcomeConfiguration;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTransferOutcomeValidator;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
@@ -17,7 +19,6 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -43,7 +44,7 @@ class TransferOutcomeCollectorTest {
   private static final UUID FILE_ID = UUID.fromString("2f980de8-3891-4f69-96b8-f95de4f1d679");
   private static final MigrationFileType FILE_TYPE = MigrationFileType.ORGANIZATIONS;
   private static final LocalDateTime ACCEPTED_AT = LocalDateTime.of(2026, Month.NOVEMBER, 18, 12, 0);
-  private static final Instant NOW = ACCEPTED_AT.toInstant(ZoneOffset.UTC);
+  private static final Instant NOW = ACCEPTED_AT.atZone(Constants.ZONEID).toInstant();
   @Mock private MigrationFileExecutionTransferOutcomeService transferOutcomeServiceMock;
   @Mock private PuMigrationService puMigrationServiceMock;
 
@@ -52,12 +53,56 @@ class TransferOutcomeCollectorTest {
     verifyNoMoreInteractions(transferOutcomeServiceMock, puMigrationServiceMock);
   }
 
+  @Test
+  void givenApplicationTimeZoneWhenTransferOutcomeClockThenUsesConfiguredZone() {
+    Clock clock = new TransferOutcomeConfiguration().transferOutcomeClock();
+
+    assertEquals(Constants.ZONEID, clock.getZone());
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = Month.class, names = {"JANUARY", "JULY"})
+  void givenApplicationTimeBeforeDeadlineWhenCollectThenAcceptsOutcome(Month month) {
+    MigrationFileExecution pending = file(WAITING_PU);
+    LocalDateTime acceptedAt = LocalDateTime.of(2026, month, 18, 12, 0);
+    pending.setUploadCompletedAt(acceptedAt);
+    Instant deadline = acceptedAt.atZone(Constants.ZONEID).toInstant().plus(Duration.ofHours(12));
+    Uploads completed = upload(UploadsStatusEnum.COMPLETED);
+    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(completed);
+    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of());
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, completed, List.of())).thenReturn(file(COMPLETED));
+
+    collector(Clock.fixed(deadline.minusNanos(1), Constants.ZONEID)).collect(pending);
+
+    verify(puMigrationServiceMock).getMigrationUpload(42L);
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = Month.class, names = {"JANUARY", "JULY"})
+  void givenApplicationTimeAtDeadlineWhenCollectThenTimesOutWithoutPolling(Month month) {
+    MigrationFileExecution pending = file(WAITING_PU);
+    LocalDateTime acceptedAt = LocalDateTime.of(2026, month, 18, 12, 0);
+    pending.setUploadCompletedAt(acceptedAt);
+    Instant deadline = acceptedAt.atZone(Constants.ZONEID).toInstant().plus(Duration.ofHours(12));
+    String message = "Timed out waiting for PU transfer outcome for upload 42";
+    expectFailure("TRANSFER_OUTCOME_ERROR", message);
+    TransferOutcomeCollector collector = collector(Clock.fixed(deadline, Constants.ZONEID));
+
+    IllegalStateException failure = assertThrows(IllegalStateException.class, () -> collector.collect(pending));
+
+    assertEquals(message, failure.getMessage());
+    verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", message);
+    verifyNoInteractions(puMigrationServiceMock);
+  }
+
   @ParameterizedTest
   @EnumSource(value = MigrationFileExecutionStatus.class, names = {"COMPLETED", "WARNING"})
   void givenTerminalFileWhenCollectThenDoesNotPollAgain(MigrationFileExecutionStatus status) {
     MigrationFileExecution file = file(status);
 
-    collector(Clock.fixed(NOW, ZoneOffset.UTC)).collect(file);
+    collector(Clock.fixed(NOW, Constants.ZONEID)).collect(file);
 
     verifyNoInteractions(transferOutcomeServiceMock, puMigrationServiceMock);
   }
@@ -68,7 +113,7 @@ class TransferOutcomeCollectorTest {
     failed.setUploadErrorCode("TRANSFER_OUTCOME_ERROR");
     failed.setUploadErrorMsg("Upload timed out");
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     ConflictException failure = assertThrows(ConflictException.class,
       () -> collector.collect(failed));
 
@@ -89,7 +134,7 @@ class TransferOutcomeCollectorTest {
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, processing, details)).thenReturn(pending);
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, done, details)).thenReturn(completed);
 
-    collector(Clock.fixed(NOW, ZoneOffset.UTC)).collect(pending);
+    collector(Clock.fixed(NOW, Constants.ZONEID)).collect(pending);
 
     verify(puMigrationServiceMock, times(2)).getMigrationUpload(42L);
     verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
@@ -102,7 +147,7 @@ class TransferOutcomeCollectorTest {
     MigrationFileExecution pending = file(WAITING_PU);
     expectFailure("TRANSFER_OUTCOME_ERROR", "Timed out waiting for PU transfer outcome for upload 42");
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW.plus(Duration.ofHours(12)), ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW.plus(Duration.ofHours(12)), Constants.ZONEID));
     IllegalStateException failure = assertThrows(IllegalStateException.class,
       () -> collector.collect(pending));
 
@@ -171,7 +216,7 @@ class TransferOutcomeCollectorTest {
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenThrow(cause);
     expectFailure("TRANSFER_OUTCOME_ERROR", "PU unavailable");
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     ResourceAccessException failure = assertThrows(ResourceAccessException.class,
       () -> collector.collect(pending));
 
@@ -191,7 +236,7 @@ class TransferOutcomeCollectorTest {
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(upload);
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, upload, List.of())).thenReturn(failed);
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     ConflictException failure = assertThrows(ConflictException.class,
       () -> collector.collect(pending));
 
@@ -207,7 +252,7 @@ class TransferOutcomeCollectorTest {
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(upload(UploadsStatusEnum.COMPLETED).uploadId(43L));
     expectFailure("TRANSFER_OUTCOME_INVALID_RESPONSE", "PU returned a different upload ID for upload 42");
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     InvalidValueException failure = assertThrows(InvalidValueException.class,
       () -> collector.collect(pending));
 
@@ -224,7 +269,7 @@ class TransferOutcomeCollectorTest {
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenThrow(cause);
     expectFailure(cause.getCode(), cause.getMessage());
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     InvalidValueException failure = assertThrows(InvalidValueException.class,
       () -> collector.collect(pending));
 
@@ -241,7 +286,7 @@ class TransferOutcomeCollectorTest {
     when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenThrow(cause);
     expectFailure("TRANSFER_OUTCOME_ERROR", cause.getMessage());
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     ResourceAccessException failure = assertThrows(ResourceAccessException.class,
       () -> collector.collect(pending));
 
@@ -262,7 +307,7 @@ class TransferOutcomeCollectorTest {
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, upload, List.of())).thenThrow(cause);
     expectFailure(cause.getCode(), cause.getMessage());
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     InvalidValueException failure = assertThrows(InvalidValueException.class,
       () -> collector.collect(pending));
 
@@ -282,7 +327,7 @@ class TransferOutcomeCollectorTest {
     when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of());
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, upload, List.of())).thenReturn(pending);
     expectFailure("TRANSFER_OUTCOME_ERROR", "Interrupted while collecting transfer outcome for upload 42");
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     Thread.currentThread().interrupt();
     try {
       IllegalStateException failure = assertThrows(IllegalStateException.class,
@@ -307,7 +352,7 @@ class TransferOutcomeCollectorTest {
     String message = "Timed out waiting for PU transfer outcome for upload 42";
     doThrow(persistenceFailure).when(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", message);
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW.plus(Duration.ofHours(12)), ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW.plus(Duration.ofHours(12)), Constants.ZONEID));
     IllegalStateException failure = assertThrows(IllegalStateException.class,
       () -> collector.collect(pending));
 
@@ -322,7 +367,7 @@ class TransferOutcomeCollectorTest {
     String message = "Timed out waiting for PU transfer outcome for upload 42";
     when(transferOutcomeServiceMock.markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", message)).thenReturn(file(COMPLETED));
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW.plus(Duration.ofHours(12)), ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW.plus(Duration.ofHours(12)), Constants.ZONEID));
 
     IllegalStateException failure = assertThrows(IllegalStateException.class,
       () -> collector.collect(pending));
@@ -340,7 +385,7 @@ class TransferOutcomeCollectorTest {
     String message = "Timed out waiting for PU transfer outcome for upload 42";
     when(transferOutcomeServiceMock.markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", message)).thenReturn(failed);
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW.plus(Duration.ofHours(12)), ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW.plus(Duration.ofHours(12)), Constants.ZONEID));
     IllegalStateException failure = assertThrows(IllegalStateException.class,
       () -> collector.collect(pending));
 
@@ -361,7 +406,7 @@ class TransferOutcomeCollectorTest {
       .thenThrow(cause);
     expectFailure(cause.getCode(), cause.getMessage());
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
 
     assertSame(cause, assertThrows(ConflictException.class, () -> collector.collect(pending)));
 
@@ -378,7 +423,7 @@ class TransferOutcomeCollectorTest {
     String message = "Transfer outcome requires a positive uploadId and uploadCompletedAt";
     expectFailure("TRANSFER_OUTCOME_INVALID_RESPONSE", message);
 
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
     InvalidValueException failure = assertThrows(InvalidValueException.class,
       () -> collector.collect(file));
 
@@ -399,7 +444,7 @@ class TransferOutcomeCollectorTest {
     when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(details);
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, completed, details)).thenReturn(file(COMPLETED));
 
-    collector(Clock.fixed(NOW, ZoneOffset.UTC)).collect(pending);
+    collector(Clock.fixed(NOW, Constants.ZONEID)).collect(pending);
 
     InOrder order = inOrder(transferOutcomeServiceMock, puMigrationServiceMock);
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
@@ -421,7 +466,7 @@ class TransferOutcomeCollectorTest {
     when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(details);
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, completed, details)).thenReturn(file(COMPLETED));
 
-    collector(Clock.fixed(NOW, ZoneOffset.UTC)).collect(pending);
+    collector(Clock.fixed(NOW, Constants.ZONEID)).collect(pending);
 
     InOrder order = inOrder(transferOutcomeServiceMock, puMigrationServiceMock);
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
@@ -444,7 +489,7 @@ class TransferOutcomeCollectorTest {
     }
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, initial, List.of())).thenReturn(pending);
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, List.of())).thenReturn(failed);
-    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, ZoneOffset.UTC));
+    TransferOutcomeCollector collector = collector(Clock.fixed(NOW, Constants.ZONEID));
 
     ConflictException failure = assertThrows(ConflictException.class,
       () -> collector.collect(pending));
@@ -515,7 +560,7 @@ class TransferOutcomeCollectorTest {
     private Instant now = NOW;
 
     @Override public ZoneId getZone() {
-      return ZoneOffset.UTC;
+      return Constants.ZONEID;
     }
 
     @Override public Clock withZone(ZoneId zone) {

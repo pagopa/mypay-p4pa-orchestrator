@@ -11,13 +11,13 @@ import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransferService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationToolkitSharedFolderService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.TransferOutcomeCollector;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
 import it.gov.pagopa.pu.migration.dto.generated.UploadMigrationFileResponseDTO;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.Resource;
 
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -97,7 +97,7 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
       throw failure;
     }
 
-    transferService.markTransferring(migrationId, fileType, LocalDateTime.now(ZoneOffset.UTC));
+    transferService.markTransferring(migrationId, fileType, LocalDateTime.now(Constants.ZONEID));
     try {
       UploadMigrationFileResponseDTO response = puMigrationService.uploadMigrationFile(
         fileType,
@@ -115,7 +115,7 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
         fileType,
         uploadId,
         UploadsStatusEnum.UPLOADED,
-        LocalDateTime.now(ZoneOffset.UTC)
+        LocalDateTime.now(Constants.ZONEID)
       );
     } catch (RuntimeException failure) {
       markTransferFailed(migrationId, failure);

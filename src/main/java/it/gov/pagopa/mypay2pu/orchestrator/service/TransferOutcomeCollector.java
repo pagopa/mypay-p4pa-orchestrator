@@ -5,6 +5,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationSer
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTransferOutcomeValidator;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
@@ -12,7 +13,6 @@ import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -54,7 +54,7 @@ public class TransferOutcomeCollector {
     MigrationFileExecution outcome;
     try {
       validator.validatePolling(file);
-      Instant deadline = file.getUploadCompletedAt().toInstant(ZoneOffset.UTC).plus(properties.statusTimeout());
+      Instant deadline = file.getUploadCompletedAt().atZone(Constants.ZONEID).toInstant().plus(properties.statusTimeout());
       outcome = poll(file, deadline);
     } catch (RuntimeException failure) {
       recordFailure(file, failure);

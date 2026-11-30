@@ -15,6 +15,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransfe
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationPlanExecutorService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationToolkitSharedFolderService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.TransferOutcomeCollector;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
 import it.gov.pagopa.pu.migration.dto.generated.UploadMigrationFileResponseDTO;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import org.junit.jupiter.api.AfterEach;
@@ -27,6 +28,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
@@ -78,6 +80,34 @@ class AbstractMigrationTransferOperationTest {
       transferOutcomeCollectorMock,
       childOperationMock
     );
+  }
+
+  @Test
+  void givenExportedFileWhenExecuteThenRecordsTimestampsInApplicationTimeZone() throws IOException {
+    String dataArchive = "organizations.zip";
+    MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, dataArchive);
+    createArchive(fileExecution, dataArchive);
+    MigrationFileExecution acceptedFileExecution =
+      stubSuccessfulUpload(fileExecution, MigrationFileType.ORGANIZATIONS, dataArchive);
+    AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
+    LocalDateTime before = LocalDateTime.now(Constants.ZONEID);
+
+    transferOperation.execute(request(List.of("ORG_IPA")));
+
+    LocalDateTime after = LocalDateTime.now(Constants.ZONEID);
+    verifySuccessfulUpload(MigrationFileType.ORGANIZATIONS, dataArchive, acceptedFileExecution);
+    ArgumentCaptor<LocalDateTime> startedAt = ArgumentCaptor.forClass(LocalDateTime.class);
+    ArgumentCaptor<LocalDateTime> acceptedAt = ArgumentCaptor.forClass(LocalDateTime.class);
+    verify(transferServiceMock).markTransferring(
+      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), startedAt.capture()
+    );
+    verify(transferServiceMock).recordUploadAccepted(
+      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), eq(42L),
+      eq(UploadsStatusEnum.UPLOADED), acceptedAt.capture()
+    );
+    assertFalse(startedAt.getValue().isBefore(before));
+    assertFalse(acceptedAt.getValue().isBefore(startedAt.getValue()));
+    assertFalse(acceptedAt.getValue().isAfter(after));
   }
 
   @ParameterizedTest
