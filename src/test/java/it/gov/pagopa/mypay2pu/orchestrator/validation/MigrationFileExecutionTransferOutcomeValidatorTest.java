@@ -60,6 +60,29 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
   }
 
   @ParameterizedTest
+  @MethodSource("incompleteUploads")
+  void givenIncompleteUploadWhenValidateUploadThenRejectsTransferOutcome(Uploads upload) {
+    MigrationFileExecution file = file();
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> validator.validateUpload(file, upload));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
+    assertEquals("PU returned a missing upload or status for upload 42", failure.getMessage());
+  }
+
+  static Stream<Arguments> incompleteUploads() {
+    return Stream.of(Arguments.of((Uploads) null), Arguments.of(new Uploads().uploadId(42L)));
+  }
+
+  @Test
+  void givenDetailWithOnlyDomainFieldsWhenValidateDetailsThenAcceptsTransferOutcome() {
+    List<UploadDetails> details = List.of(puDetail());
+
+    assertDoesNotThrow(() -> validator.validateDetails(42L, details));
+  }
+
+  @ParameterizedTest
   @MethodSource("invalidDetailIdentifiers")
   void givenInvalidDetailIdentifierWhenValidateDetailsThenRejectsTransferOutcome(UploadDetails detail) {
     List<UploadDetails> details = Collections.singletonList(detail);
@@ -74,7 +97,10 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
   static Stream<Arguments> invalidDetailIdentifiers() {
     return Stream.of(
       Arguments.of(puDetail().uploadId(43L)),
-      Arguments.of(puDetail().uploadDetailId(null))
+      Arguments.of(puDetail().uploadDetailId(null)),
+      Arguments.of((UploadDetails) null),
+      Arguments.of(puDetail().status(null)),
+      Arguments.of(puDetail().fileSize(null))
     );
   }
 

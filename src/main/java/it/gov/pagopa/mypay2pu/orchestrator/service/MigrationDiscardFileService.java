@@ -12,9 +12,10 @@ import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepo
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationFileExecutionDetailMapper;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -33,6 +34,15 @@ public class MigrationDiscardFileService {
   private final PuMigrationService puMigrationService;
   private final ZipFileService zipFileService;
   private final MigrationFileExecutionDetailMapper detailMapper;
+  private final MigrationToolkitSharedFolderService sharedFolderService;
+
+  public void downloadDiscardFiles(MigrationFileExecution file) {
+    List<MigrationFileExecutionDetail> details = detailRepository.findAllByMigrationFileExecutionId(file.getId())
+      .stream().filter(this::hasDiscardFile).toList();
+    if (!details.isEmpty()) {
+      retrieveDiscardContents(file, details);
+    }
+  }
 
   public List<DiscardFile> retrieveDiscardFiles(UUID migrationId) {
     if (migrationId == null) {
@@ -67,10 +77,18 @@ public class MigrationDiscardFileService {
   private List<DiscardFile> retrieveDiscardFiles(
     MigrationFileExecution file, List<MigrationFileExecutionDetail> details
   ) {
+    Map<String, byte[]> contents = retrieveDiscardContents(file, details);
+    return details.stream().map(detail ->
+      detailMapper.toDiscardFile(detail, file.getFileType(), contents.get(detail.getDiscardFileName()))).toList();
+  }
+
+  private Map<String, byte[]> retrieveDiscardContents(
+    MigrationFileExecution file, List<MigrationFileExecutionDetail> details
+  ) {
     if (file.getUploadId() == null || file.getUploadId() <= 0) {
       throw invalidReference("Missing positive uploadId for file execution " + file.getId());
     }
-    Set<String> names = new HashSet<>();
+    Set<String> names = new LinkedHashSet<>();
     for (MigrationFileExecutionDetail detail : details) {
       if (!StringUtils.hasText(detail.getIpaCode())) {
         throw invalidReference("Missing IPA code for discard detail " + detail.getId());
@@ -80,25 +98,28 @@ public class MigrationDiscardFileService {
           + ": " + detail.getDiscardFileName());
       }
     }
+    Optional<Map<String, byte[]>> stored = sharedFolderService.findDiscardFiles(file, List.copyOf(names));
+    if (stored.isPresent()) {
+      return stored.get();
+    }
     Resource archive = puMigrationService.getMigrationErrors(file.getUploadId());
     if (archive == null) {
       throw new NotFoundException("MIGRATION_DISCARD_FILES_NOT_FOUND",
         "PU returned no discard archive for upload " + file.getUploadId());
     }
     Map<String, byte[]> entries = zipFileService.readEntries(archive);
-    List<DiscardFile> result = details.stream().map(detail -> {
-      byte[] content = entries.get(detail.getDiscardFileName());
-      if (content == null) {
+    for (MigrationFileExecutionDetail detail : details) {
+      if (!entries.containsKey(detail.getDiscardFileName())) {
         throw new NotFoundException("MIGRATION_DISCARD_FILE_NOT_FOUND",
           "Discard file %s for detail %s is missing from upload %s"
             .formatted(detail.getDiscardFileName(), detail.getId(), file.getUploadId()));
       }
-      return detailMapper.toDiscardFile(detail, file.getFileType(), content);
-    }).toList();
+    }
     if (entries.size() != names.size()) {
       throw invalidReference("PU returned unreferenced discard files for upload " + file.getUploadId());
     }
-    return result;
+    sharedFolderService.saveDiscardFiles(file, entries);
+    return entries;
   }
 
   private boolean hasDiscardFile(MigrationFileExecutionDetail detail) {

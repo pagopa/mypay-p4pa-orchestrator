@@ -1,6 +1,7 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
+import it.gov.pagopa.mypay2pu.orchestrator.config.MigrationTransferProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.DiscardFile;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
@@ -19,6 +20,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -60,6 +64,8 @@ class MigrationDiscardFileServiceTest {
   @Mock private MigrationFileExecutionDetailRepository detailRepositoryMock;
   @Mock private PuMigrationService puMigrationServiceMock;
 
+  @TempDir private Path sharedFolder;
+
   private MigrationDiscardFileService service;
 
   @BeforeEach
@@ -71,6 +77,72 @@ class MigrationDiscardFileServiceTest {
   void verifyMocks() {
     verifyNoMoreInteractions(migrationRepositoryMock, fileRepositoryMock, detailRepositoryMock,
       puMigrationServiceMock);
+  }
+
+  @Test
+  void givenDiscardOutcomeWhenDownloadDiscardFilesThenStoresFilesForLaterRetrieval() throws IOException {
+    MigrationFileExecution file = file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L);
+    MigrationFileExecutionDetail detail = detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME);
+    givenSource(List.of(file), List.of(detail));
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(detail));
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(DISCARD_NAME, CONTENT));
+
+    service.downloadDiscardFiles(file);
+    List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
+
+    assertEquals(CONTENT, Files.readString(sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString())
+      .resolve("42").resolve(DISCARD_NAME), StandardCharsets.UTF_8));
+    assertEquals(1, result.size());
+    assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+    verifySourceLookups(FILE_ID);
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenStoredFilesWhenDownloadDiscardFilesThenReusesFilesAcrossServiceInstances() throws IOException {
+    MigrationFileExecution file = file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID))
+      .thenReturn(List.of(detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME)));
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(DISCARD_NAME, CONTENT));
+
+    service.downloadDiscardFiles(file);
+    service(new ZipFileService(10, 4096, 100)).downloadDiscardFiles(file);
+
+    verify(detailRepositoryMock, times(2)).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenOutcomeWithoutDiscardsWhenDownloadDiscardFilesThenSkipsPuDownload() {
+    MigrationFileExecution file = file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L);
+    MigrationFileExecutionDetail detail = detail(DETAIL_ID, FILE_ID, "ipa1", null);
+    detail.setNumCorrectlyImportedRows(detail.getNumTotalRows());
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(detail));
+
+    service.downloadDiscardFiles(file);
+
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @Test
+  void givenPartialStoredFilesWhenRetrieveDiscardFilesThenDownloadsCompleteSet() throws IOException {
+    givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)),
+      List.of(detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME),
+        detail(SECOND_DETAIL_ID, FILE_ID, "ipa2", "second.errors.csv")));
+    Path directory = Files.createDirectories(sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString()).resolve("42"));
+    Files.writeString(directory.resolve(DISCARD_NAME), "old content", StandardCharsets.UTF_8);
+    when(puMigrationServiceMock.getMigrationErrors(42L))
+      .thenReturn(archive(DISCARD_NAME, CONTENT, "second.errors.csv", "second content"));
+
+    List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
+
+    assertEquals(2, result.size());
+    assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
+    assertDiscard(result.getLast(), SECOND_DETAIL_ID, "ipa2", MigrationFileType.ORGANIZATIONS,
+      "second.errors.csv", "second content");
+    verifySourceLookups(FILE_ID);
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
   }
 
   @Test
@@ -288,6 +360,7 @@ class MigrationDiscardFileServiceTest {
 
     assertEquals("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", failure.getCode());
     assertTrue(failure.getMessage().contains("unreferenced"));
+    assertFalse(Files.exists(sharedFolder.resolve("discards")));
     verifySourceLookups(FILE_ID);
     verify(puMigrationServiceMock).getMigrationErrors(42L);
   }
@@ -303,6 +376,7 @@ class MigrationDiscardFileServiceTest {
       () -> service.retrieveDiscardFiles(MIGRATION_ID));
 
     assertEquals("INVALID_FILE", failure.getCode());
+    assertFalse(Files.exists(sharedFolder.resolve("discards")));
     verifySourceLookups(FILE_ID);
     verify(puMigrationServiceMock).getMigrationErrors(42L);
   }
@@ -461,7 +535,9 @@ class MigrationDiscardFileServiceTest {
 
   private MigrationDiscardFileService service(ZipFileService zipFileService) {
     return new MigrationDiscardFileService(migrationRepositoryMock, fileRepositoryMock, detailRepositoryMock,
-      puMigrationServiceMock, zipFileService, new MigrationFileExecutionDetailMapper());
+      puMigrationServiceMock, zipFileService, new MigrationFileExecutionDetailMapper(),
+      new MigrationToolkitSharedFolderService(
+        new MigrationTransferProperties(new MigrationTransferProperties.Storage(sharedFolder.toString()))));
   }
 
   private void givenDiscardSource() {

@@ -180,7 +180,7 @@ The collector uses the `orchestrator.transfer-outcome` configuration prefix.
 
 | ENV                          | DESCRIPTION                                             | DEFAULT |
 |------------------------------|---------------------------------------------------------|---------|
-| STORAGE_PATH_EXTRACTOR_OUTPUT | Local path to ZIP files produced by Extractor          | `/tmp`  |
+| STORAGE_PATH_EXTRACTOR_OUTPUT | Shared path for Extractor ZIP files and downloaded PU discard files | `/tmp`  |
 | TMP_FOLDER                   | Absolute path towards temporary folder on file system   | `/tmp`  |
 
 #### 🔐 File encryption
