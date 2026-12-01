@@ -65,7 +65,8 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     boolean isCompleted = validator.isCompleted(file);
     Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail = correlateDetails(snapshot, existing);
     boolean missingExisting = snapshot.size() != existing.size();
-    Set<String> observedFileNames = snapshot.stream().map(UploadDetails::getFileName).collect(Collectors.toSet());
+    Set<String> observedFileNames = uploadDetailId2MigrationFileDetail.values().stream()
+      .map(MigrationFileExecutionDetail::getFileName).collect(Collectors.toSet());
     List<MigrationFileExecutionDetail> unknownDetails = existing.stream()
       .filter(detail -> !observedFileNames.contains(detail.getFileName()))
       .filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU
@@ -130,15 +131,30 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     List<MigrationFileExecutionDetail> existing
   ) {
     Map<String, MigrationFileExecutionDetail> fileName2MigrationFileDetail = existing.stream()
-      .collect(Collectors.toMap(MigrationFileExecutionDetail::getFileName, Function.identity()));
-    return snapshot.stream().collect(Collectors.toMap(UploadDetails::getUploadDetailId, detail -> {
-      MigrationFileExecutionDetail original = fileName2MigrationFileDetail.get(detail.getFileName());
-      if (original == null) {
-        throw new InvalidValueException("TRANSFER_OUTCOME_INVALID_RESPONSE",
-          "PU returned a file not present in the export: " + detail.getFileName());
-      }
-      return original;
-    }));
+      .collect(Collectors.toMap(detail -> normalizeFileName(detail.getFileName()), Function.identity(),
+        (first, second) -> {
+          throw new InvalidValueException("TRANSFER_OUTCOME_INVALID_RESPONSE",
+            "Ambiguous exported file names: " + first.getFileName() + " and " + second.getFileName());
+        }));
+    Map<Long, MigrationFileExecutionDetail> correlated = snapshot.stream()
+      .collect(Collectors.toMap(UploadDetails::getUploadDetailId, detail -> {
+        MigrationFileExecutionDetail original = fileName2MigrationFileDetail.get(normalizeFileName(detail.getFileName()));
+        if (original == null) {
+          throw new InvalidValueException("TRANSFER_OUTCOME_INVALID_RESPONSE",
+            "PU returned a file not present in the export: " + detail.getFileName());
+        }
+        return original;
+      }));
+    if (correlated.values().stream().map(MigrationFileExecutionDetail::getFileName).distinct().count()
+      != correlated.size()) {
+      throw new InvalidValueException("TRANSFER_OUTCOME_INVALID_RESPONSE",
+        "PU returned multiple details matching the same exported file");
+    }
+    return correlated;
+  }
+
+  private String normalizeFileName(String fileName) {
+    return fileName.replace("-migration-", "-");
   }
 
   private void failWaitingDetails(List<MigrationFileExecutionDetail> details) {

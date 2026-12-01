@@ -953,6 +953,113 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     verify(fileRepositoryMock).save(file);
   }
 
+  @ParameterizedTest
+  @MethodSource("migrationFileNames")
+  void givenMigrationTokenVariantsWhenRecordTransferOutcomeThenMatchesWithoutRenamingAndReplays(
+    String exportedFileName, String puFileName
+  ) {
+    file.setFileType(MigrationFileType.DEBT_POSITIONS);
+    MigrationFileExecutionDetail original = exportedDetail(exportedFileName);
+    UUID originalId = original.getId();
+    prepare(List.of(original));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+    Uploads upload = upload(UploadsStatusEnum.COMPLETED);
+    UploadDetails observed = detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileName(puFileName);
+
+    service.recordTransferOutcome(FILE_ID, upload, List.of(observed));
+    service.recordTransferOutcome(FILE_ID, upload, List.of(observed));
+
+    assertEquals(COMPLETED, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, original.getStatus());
+    assertEquals(originalId, original.getId());
+    assertEquals(exportedFileName, original.getFileName());
+    assertEquals(puFileName, observed.getFileName());
+    assertEquals(123L, original.getUploadDetailId());
+    assertEquals(10L, original.getNumCorrectlyImportedRows());
+    assertNull(original.getErrorDescription());
+    verify(fileRepositoryMock, times(2)).findById(FILE_ID);
+    verify(detailRepositoryMock, times(2)).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock).saveAll(List.of(original));
+    verify(fileRepositoryMock).save(file);
+  }
+
+  static Stream<Arguments> migrationFileNames() {
+    String plain = "R_LOMBAR-DEBT_POSITIONS-20261201142706-part001-2_0.csv";
+    String migration = "R_LOMBAR-DEBT_POSITIONS-20261201142706-part001-migration-2_0.csv";
+    return Stream.of(Arguments.of(plain, migration), Arguments.of(migration, plain),
+      Arguments.of(migration, migration), Arguments.of(plain, plain));
+  }
+
+  @Test
+  void givenNormalizedMatchWithMissingDetailWhenRecordTransferOutcomeThenFailsOnlyTheMissingDetail() {
+    file.setFileType(MigrationFileType.DEBT_POSITIONS);
+    String plain = "R_LOMBAR-DEBT_POSITIONS-20261201142706-part001-2_0.csv";
+    MigrationFileExecutionDetail observed = exportedDetail(plain);
+    MigrationFileExecutionDetail missing = exportedDetail("R_LOMBAR-DEBT_POSITIONS-20261201142706-part002-2_0.csv");
+    prepare(List.of(observed, missing));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+    UploadDetails snapshot = detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)
+      .fileName("R_LOMBAR-DEBT_POSITIONS-20261201142706-part001-migration-2_0.csv");
+
+    service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2), List.of(snapshot));
+
+    assertEquals(WARNING, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, observed.getStatus());
+    assertEquals(plain, observed.getFileName());
+    assertNull(observed.getErrorDescription());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, missing.getStatus());
+    assertEquals("status unknown", missing.getErrorDescription());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(observed, missing));
+    verify(fileRepositoryMock).save(file);
+  }
+
+  @Test
+  void givenCollidingExportedNamesWhenRecordTransferOutcomeThenRejectsBeforeMutatingDetails() {
+    String plain = "R_LOMBAR-DEBT_POSITIONS-20261201142706-part001-2_0.csv";
+    String migration = "R_LOMBAR-DEBT_POSITIONS-20261201142706-part001-migration-2_0.csv";
+    MigrationFileExecutionDetail first = exportedDetail(plain);
+    MigrationFileExecutionDetail second = exportedDetail(migration);
+    prepare(List.of(first, second));
+    Uploads upload = upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2);
+    List<UploadDetails> snapshot = List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileName(plain));
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> service.recordTransferOutcome(FILE_ID, upload, snapshot));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
+    assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, first.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, second.getStatus());
+    assertNull(first.getUploadDetailId());
+    assertNull(second.getUploadDetailId());
+    verifyReads();
+  }
+
+  @Test
+  void givenCollidingPuNamesWhenRecordTransferOutcomeThenRejectsBeforeMutatingDetails() {
+    String plain = "R_LOMBAR-DEBT_POSITIONS-20261201142706-part001-2_0.csv";
+    MigrationFileExecutionDetail first = exportedDetail(plain);
+    MigrationFileExecutionDetail second = exportedDetail("R_LOMBAR-DEBT_POSITIONS-20261201142706-part002-2_0.csv");
+    prepare(List.of(first, second));
+    Uploads upload = upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2);
+    List<UploadDetails> snapshot = List.of(
+      detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileName(plain),
+      detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).uploadDetailId(124L)
+        .fileName("R_LOMBAR-DEBT_POSITIONS-20261201142706-part001-migration-2_0.csv"));
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> service.recordTransferOutcome(FILE_ID, upload, snapshot));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
+    assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, first.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, second.getStatus());
+    assertNull(first.getUploadDetailId());
+    assertNull(second.getUploadDetailId());
+    verifyReads();
+  }
+
   private void prepare(List<MigrationFileExecutionDetail> existing) {
     when(fileRepositoryMock.findById(FILE_ID)).thenReturn(Optional.of(file));
     when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(existing);
