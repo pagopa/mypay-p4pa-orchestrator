@@ -190,6 +190,23 @@ class TransferOutcomeCollectorTest {
   }
 
   @Test
+  void givenCompletedParentWithUnknownDetailsWhenCollectThenStopsPollingOnWarning() {
+    MigrationFileExecution pending = file(WAITING_PU);
+    MigrationFileExecution warning = file(WARNING);
+    Uploads completed = upload(UploadsStatusEnum.COMPLETED);
+    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(completed);
+    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of());
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, completed, List.of())).thenReturn(warning);
+
+    collector(1, NOW).collect(pending);
+
+    verify(puMigrationServiceMock).getMigrationUpload(42L);
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
+    verify(discardFileServiceMock).downloadDiscardFiles(warning);
+  }
+
+  @Test
   void givenExpiredAcceptedUploadWhenCollectThenTimesOutWithoutAnotherRemoteCall() {
     MigrationFileExecution pending = file(WAITING_PU);
     expectFailure("TRANSFER_OUTCOME_ERROR", "Timed out waiting for PU transfer outcome for upload 42");

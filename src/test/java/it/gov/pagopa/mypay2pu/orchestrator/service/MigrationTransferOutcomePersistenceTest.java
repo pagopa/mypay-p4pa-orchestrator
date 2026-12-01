@@ -231,7 +231,7 @@ class MigrationTransferOutcomePersistenceTest {
       .numTotalFiles(2).numCorrectlyProcessedFiles(2);
 
     service.recordTransferOutcome(fileId, completed, List.of(firstTerminal));
-    assertEquals(MigrationFileExecutionStatus.WAITING_PU, fileRepository.findById(fileId).orElseThrow().getStatus());
+    assertEquals(MigrationFileExecutionStatus.WARNING, fileRepository.findById(fileId).orElseThrow().getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL,
       detailRepository.findById(detailId).orElseThrow().getStatus());
     service.recordTransferOutcome(fileId, completed, List.of(secondTerminal, firstTerminal));
@@ -240,11 +240,12 @@ class MigrationTransferOutcomePersistenceTest {
     MigrationFileExecutionDetail secondFinalized = detailRepository.findById(secondId).orElseThrow();
     assertEquals(MigrationFileExecutionStatus.WARNING, fileRepository.findById(fileId).orElseThrow().getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL, finalized.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, secondFinalized.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, secondFinalized.getStatus());
+    assertEquals("status unknown", secondFinalized.getErrorDescription());
     assertNull(finalized.getNumTotalRows());
     assertEquals(8L, finalized.getNumCorrectlyImportedRows());
-    assertNull(secondFinalized.getNumTotalRows());
-    assertEquals(5L, secondFinalized.getNumCorrectlyImportedRows());
+    assertEquals(5L, secondFinalized.getNumTotalRows());
+    assertEquals(3L, secondFinalized.getNumCorrectlyImportedRows());
     assertNull(finalized.getErrorDescription());
     assertNull(finalized.getDiscardFileName());
 
@@ -255,6 +256,29 @@ class MigrationTransferOutcomePersistenceTest {
     assertEquals(finalized.getUpdateDate(), detailRepository.findById(detailId).orElseThrow().getUpdateDate());
     assertEquals(secondFinalized.getUpdateDate(), detailRepository.findById(secondId).orElseThrow().getUpdateDate());
     assertEquals(2, detailRepository.findAllByMigrationFileExecutionId(fileId).size());
+  }
+
+  @Test
+  void givenEmptyCompletedSnapshotWhenRecordTransferOutcomeThenPersistsUnknownStatusAndReplaysWithoutWriting() {
+    createFile();
+    Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED).numTotalFiles(1);
+
+    service.recordTransferOutcome(fileId, upload, List.of());
+    MigrationFileExecutionDetail firstOutcome = detailRepository.findById(detailId).orElseThrow();
+    service.recordTransferOutcome(fileId, upload, List.of());
+
+    MigrationFileExecution persistedFile = fileRepository.findById(fileId).orElseThrow();
+    MigrationFileExecutionDetail persistedDetail = detailRepository.findById(detailId).orElseThrow();
+    assertEquals(MigrationFileExecutionStatus.WARNING, persistedFile.getStatus());
+    assertEquals(UploadsStatusEnum.COMPLETED, persistedFile.getUploadStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, persistedDetail.getStatus());
+    assertEquals("status unknown", persistedDetail.getErrorDescription());
+    assertNull(persistedDetail.getUploadDetailId());
+    assertNull(persistedDetail.getNumTotalRows());
+    assertNull(persistedDetail.getNumCorrectlyImportedRows());
+    assertEquals(firstOutcome, persistedDetail);
+    assertNotNull(persistedDetail.getUpdateDate());
+    assertEquals(firstOutcome.getUpdateDate(), persistedDetail.getUpdateDate());
   }
 
   @Test
