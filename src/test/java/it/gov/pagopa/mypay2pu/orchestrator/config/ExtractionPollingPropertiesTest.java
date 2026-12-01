@@ -253,7 +253,7 @@ class ExtractionPollingPropertiesTest {
       Arguments.of(Duration.ofSeconds(10), Duration.ofSeconds(1799), timeoutMessage),
       Arguments.of(Duration.ofSeconds(10), Duration.ofMillis(1799999), timeoutMessage),
       Arguments.of(Duration.ofSeconds(1801), Duration.ofSeconds(1800),
-        "status-timeout must be at least status-poll-interval")
+        "status-timeout must be at least 1801 seconds")
     );
   }
 
@@ -264,7 +264,7 @@ class ExtractionPollingPropertiesTest {
       Arguments.of(Duration.ofSeconds(10), Duration.ofMillis(1799999), false,
         "must be at least 1800 seconds"),
       Arguments.of(Duration.ofSeconds(1801), Duration.ofSeconds(1800), true,
-        "must be at least status-poll-interval")
+        "must be at least 1801 seconds")
     );
   }
 

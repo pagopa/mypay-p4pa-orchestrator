@@ -29,12 +29,6 @@ public class Utilities {
     }
   }
 
-  public static void validateDurationGreaterThan(String name, Duration timeout, Duration interval) {
-    if (timeout.compareTo(interval) < 0) {
-      throw new IllegalArgumentException(name + " must be at least status-poll-interval");
-    }
-  }
-
   public static Integer toNonNegativeInteger(Long value, String fieldName) {
     if (value == null) {
       return null;

@@ -10,12 +10,11 @@ import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTran
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -30,30 +29,17 @@ public class TransferOutcomeCollector {
   private final PuMigrationService puMigrationService;
   private final MigrationFileExecutionTransferOutcomeValidator validator;
   private final TransferOutcomePollingProperties properties;
-  private final Clock clock;
 
-  @Autowired
   public TransferOutcomeCollector(
     MigrationFileExecutionTransferOutcomeService transferOutcomeService,
     PuMigrationService puMigrationService,
     MigrationFileExecutionTransferOutcomeValidator validator,
     TransferOutcomePollingProperties properties
   ) {
-    this(transferOutcomeService, puMigrationService, validator, properties, Clock.system(Constants.ZONEID));
-  }
-
-  TransferOutcomeCollector(
-    MigrationFileExecutionTransferOutcomeService transferOutcomeService,
-    PuMigrationService puMigrationService,
-    MigrationFileExecutionTransferOutcomeValidator validator,
-    TransferOutcomePollingProperties properties,
-    Clock clock
-  ) {
     this.transferOutcomeService = transferOutcomeService;
     this.puMigrationService = puMigrationService;
     this.validator = validator;
     this.properties = properties;
-    this.clock = clock;
   }
 
   public void collect(MigrationFileExecution file) {
@@ -99,7 +85,7 @@ public class TransferOutcomeCollector {
   }
 
   private Duration checkDeadline(Instant deadline, MigrationFileExecution file) {
-    Duration remaining = Duration.between(clock.instant(), deadline);
+    Duration remaining = Duration.between(OffsetDateTime.now(Constants.ZONEID).toInstant(), deadline);
     if (remaining.isNegative() || remaining.isZero()) {
       throw new IllegalStateException(
         "Timed out waiting for PU transfer outcome for upload " + file.getUploadId());
