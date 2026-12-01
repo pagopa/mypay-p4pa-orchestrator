@@ -3,8 +3,10 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.file;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidFileException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -12,7 +14,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -40,6 +44,39 @@ public class ZipFileService {
 		this.maxEntries = maxEntries;
 		this.maxUncompressedSize = maxUncompressedSize;
 		this.maxCompressionRatio = maxCompressionRatio;
+	}
+
+	public Map<String, byte[]> readEntries(Resource archive) {
+		Map<String, byte[]> entries = new LinkedHashMap<>();
+		try (ZipInputStream zis = new ZipInputStream(archive.getInputStream())) {
+			long totalUncompressedSize = 0;
+			int entryCount = 0;
+			ZipEntry entry;
+			while ((entry = zis.getNextEntry()) != null) {
+				validateEntryCount(++entryCount);
+				if (entry.getName().isEmpty()) {
+					throw new InvalidFileException("ZIP entry name must not be empty");
+				}
+				checkFileName(entry);
+				if (entries.containsKey(entry.getName())) {
+					throw new InvalidFileException("Duplicate ZIP entry: " + entry.getName());
+				}
+				ByteArrayOutputStream content = new ByteArrayOutputStream();
+				totalUncompressedSize = copyEntry(zis, entry, content, totalUncompressedSize);
+				// Entries with data descriptors expose their compressed size only after EOF.
+				validateCompressionRatio(entry, content.size());
+				if (!entry.isDirectory()) {
+					entries.put(entry.getName(), content.toByteArray());
+				}
+				zis.closeEntry();
+			}
+		} catch (IOException exception) {
+			throw new InvalidFileException("Error while reading ZIP archive", exception);
+		}
+		if (entries.isEmpty()) {
+			throw new InvalidFileException("ZIP archive does not contain any files");
+		}
+		return entries;
 	}
 
 	/**
@@ -87,22 +124,10 @@ public class ZipFileService {
 				if(zipEntry.isDirectory()){
 					Files.createDirectories(targetPath);
 				} else {
-					long totalSizeEntry = 0;
-					byte[] buffer = new byte[2048];
-
 					Files.createDirectories(targetPath.getParent());
 
 					try (OutputStream out = Files.newOutputStream(targetPath, StandardOpenOption.CREATE)) {
-						int bytesRead;
-						while ((bytesRead = zis.read(buffer)) > 0) {
-							totalSizeEntry += bytesRead;
-							totalUncompressedSize += bytesRead;
-
-							validateUncompressedSize(totalUncompressedSize);
-							validateCompressionRatio(zipEntry, totalSizeEntry);
-
-							out.write(buffer, 0, bytesRead);
-						}
+						totalUncompressedSize = copyEntry(zis, zipEntry, out, totalUncompressedSize);
 					}
 					extractedPaths.add(targetPath);
 				}
@@ -112,6 +137,21 @@ public class ZipFileService {
 			throw new InvalidFileException("Error while unzipping file: " + source, e);
 		}
 		return extractedPaths;
+	}
+
+	private long copyEntry(ZipInputStream input, ZipEntry entry, OutputStream output, long totalUncompressedSize)
+		throws IOException {
+		long entrySize = 0;
+		byte[] buffer = new byte[2048];
+		int bytesRead;
+		while ((bytesRead = input.read(buffer)) != -1) {
+			entrySize += bytesRead;
+			totalUncompressedSize += bytesRead;
+			validateUncompressedSize(totalUncompressedSize);
+			validateCompressionRatio(entry, entrySize);
+			output.write(buffer, 0, bytesRead);
+		}
+		return totalUncompressedSize;
 	}
 
     private boolean isMacosxFolder(ZipEntry zipEntry) {
