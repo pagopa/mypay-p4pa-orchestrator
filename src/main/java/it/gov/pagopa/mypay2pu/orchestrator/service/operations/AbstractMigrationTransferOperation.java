@@ -10,21 +10,22 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransferService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationToolkitSharedFolderService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.TransferOutcomeCollector;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
 import it.gov.pagopa.pu.migration.dto.generated.UploadMigrationFileResponseDTO;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.Resource;
 
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Executes the shared upload lifecycle for a single migration file type.
+ * Executes the shared transfer lifecycle for a single migration file type.
  *
  * <p>Subclasses configure their file type and inherit archive validation, PU submission, and
- * persistence behavior. PU processing results remain owned by the separate Evidence phase.
+ * persistence behavior, then delegate PU outcome collection before completing the operation.
  */
 public abstract class AbstractMigrationTransferOperation implements MigrationTransferOperation {
 
@@ -34,17 +35,20 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
   private final MigrationFileExecutionTransferService transferService;
   private final MigrationToolkitSharedFolderService archiveService;
   private final PuMigrationService puMigrationService;
+  private final TransferOutcomeCollector transferOutcomeCollector;
 
   protected AbstractMigrationTransferOperation(
     MigrationFileType fileType,
     MigrationFileExecutionTransferService transferService,
     MigrationToolkitSharedFolderService archiveService,
-    PuMigrationService puMigrationService
+    PuMigrationService puMigrationService,
+    TransferOutcomeCollector transferOutcomeCollector
   ) {
     this.fileType = Objects.requireNonNull(fileType, "fileType");
     this.transferService = Objects.requireNonNull(transferService, "transferService");
     this.archiveService = Objects.requireNonNull(archiveService, "archiveService");
     this.puMigrationService = Objects.requireNonNull(puMigrationService, "puMigrationService");
+    this.transferOutcomeCollector = Objects.requireNonNull(transferOutcomeCollector, "transferOutcomeCollector");
   }
 
   @Override
@@ -53,7 +57,7 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
   }
 
   /**
-   * Uploads the exported archive once and persists the accepted upload as WAITING_PU.
+   * Uploads the exported archive once and waits for its PU outcome, resuming accepted uploads.
    *
    * @param request migration request containing its ID and requested IPA codes
    */
@@ -63,19 +67,18 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
     MigrationFileExecution fileExecution = transferService.findRequiredByMigrationIdAndFileType(migrationId, fileType);
 
     MigrationFileExecutionStatus status = fileExecution.getStatus();
-    if (status == MigrationFileExecutionStatus.WAITING_PU
-      || status == MigrationFileExecutionStatus.COMPLETED || status == MigrationFileExecutionStatus.WARNING) {
-      return;
-    }
-
     switch (status) {
+      case WAITING_PU, COMPLETED, WARNING -> transferOutcomeCollector.collect(fileExecution);
       case TRANSFERING -> throw new ConflictException(
         "INVALID_MIGRATION_FILE_EXECUTION_TRANSITION",
         "Transfer for migration %s and file type %s is already in progress"
           .formatted(migrationId, fileType)
       );
       case FAILED -> throw alreadyFailed(fileExecution);
-      case EXPORTED -> uploadExportedFile(request, fileExecution);
+      case EXPORTED -> {
+        MigrationFileExecution acceptedFileExecution = uploadExportedFile(request, fileExecution);
+        transferOutcomeCollector.collect(acceptedFileExecution);
+      }
       default -> throw new ConflictException(
         "TRANSFER_FILE_NOT_READY",
         "File type %s for migration %s is not ready for transfer (status=%s)"
@@ -84,7 +87,7 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
     }
   }
 
-  private void uploadExportedFile(MigrationRequestDto request, MigrationFileExecution fileExecution) {
+  private MigrationFileExecution uploadExportedFile(MigrationRequestDto request, MigrationFileExecution fileExecution) {
     UUID migrationId = request.getMigrationId();
     Resource archive;
     try {
@@ -94,7 +97,7 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
       throw failure;
     }
 
-    transferService.markTransferring(migrationId, fileType, LocalDateTime.now(ZoneOffset.UTC));
+    transferService.markTransferring(migrationId, fileType, LocalDateTime.now(Constants.ZONEID));
     try {
       UploadMigrationFileResponseDTO response = puMigrationService.uploadMigrationFile(
         fileType,
@@ -107,12 +110,12 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
           "PU returned no valid upload ID for migration %s and file type %s".formatted(migrationId, fileType)
         );
       }
-      transferService.recordUploadAccepted(
+      return transferService.recordUploadAccepted(
         migrationId,
         fileType,
         uploadId,
         UploadsStatusEnum.UPLOADED,
-        LocalDateTime.now(ZoneOffset.UTC)
+        LocalDateTime.now(Constants.ZONEID)
       );
     } catch (RuntimeException failure) {
       markTransferFailed(migrationId, failure);

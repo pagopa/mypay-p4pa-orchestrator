@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationContext;
@@ -20,6 +21,7 @@ import java.util.Map;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.ArgumentMatchers.same;
 
 @ExtendWith(MockitoExtension.class)
@@ -109,6 +111,12 @@ class MigrationFacadeServiceTest {
     verify(organizationsTransferMock).execute(same(request));
     verify(orgSilServicesExportMock).execute(same(request));
     verify(orgSilServicesTransferMock).execute(same(request));
+    InOrder order = inOrder(organizationsExportMock, organizationsTransferMock,
+      orgSilServicesExportMock, orgSilServicesTransferMock);
+    order.verify(organizationsExportMock).execute(same(request));
+    order.verify(organizationsTransferMock).execute(same(request));
+    order.verify(orgSilServicesExportMock).execute(same(request));
+    order.verify(orgSilServicesTransferMock).execute(same(request));
   }
 
   private MigrationRequestDto request(MigrationAction action, MigrationFileType... fileTypes) {

@@ -12,10 +12,13 @@ import io.opentelemetry.context.Scope;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.AsyncConfiguration;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationOperation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.MDC;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -27,14 +30,17 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -254,6 +260,62 @@ class MigrationPlanExecutorServiceTest {
         MDC.setContextMap(previous);
       }
     }
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = MigrationAction.class, names = {"TRANSFER", "COMPLETE"})
+  void givenParentTransferOutcomeWhenExecuteThenAwaitsItBeforeStartingChild(MigrationAction action) {
+    UUID migrationId = UUID.randomUUID();
+    AtomicBoolean transferOutcomeAvailable = new AtomicBoolean();
+    MigrationOperation parent = operation(MigrationFileType.ORGANIZATIONS, request -> {
+      assertFalse(transferOutcomeAvailable.get());
+      transferOutcomeAvailable.set(true);
+    });
+    MigrationOperation child = operation(MigrationFileType.ORG_SIL_SERVICES,
+      request -> assertTrue(transferOutcomeAvailable.get()));
+
+    planExecutor.execute(
+      request(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES)
+        .migrationId(migrationId).action(action),
+      Map.of(MigrationFileType.ORGANIZATIONS, parent, MigrationFileType.ORG_SIL_SERVICES, child));
+
+    assertTrue(transferOutcomeAvailable.get());
+  }
+
+  @Test
+  void givenFailedParentTransferOutcomeWhenExecuteThenBlocksOnlyItsDescendants() {
+    UUID migrationId = UUID.randomUUID();
+    Set<MigrationFileType> executed = ConcurrentHashMap.newKeySet();
+    ConflictException failure = new ConflictException("TRANSFER_OUTCOME_PU_FAILED", "parent failed");
+    Map<MigrationFileType, MigrationOperation> operations = operations(executed,
+      MigrationFileType.ORGANIZATIONS,
+      MigrationFileType.DEBT_POSITIONS_TYPE_ORG,
+      MigrationFileType.DEBT_POSITIONS,
+      MigrationFileType.ORG_SIL_SERVICES);
+    operations.put(MigrationFileType.DEBT_POSITIONS_TYPE_ORG,
+      operation(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, request -> {
+        executed.add(MigrationFileType.DEBT_POSITIONS_TYPE_ORG);
+        throw failure;
+      }));
+    MigrationRequestDto request = request(operations.keySet().toArray(MigrationFileType[]::new))
+      .migrationId(migrationId).action(MigrationAction.TRANSFER);
+
+    ConflictException thrown = assertThrows(ConflictException.class, () -> planExecutor.execute(request, operations));
+
+    assertSame(failure, thrown);
+    assertEquals(Set.of(MigrationFileType.ORGANIZATIONS, MigrationFileType.DEBT_POSITIONS_TYPE_ORG,
+      MigrationFileType.ORG_SIL_SERVICES), executed);
+  }
+
+  @Test
+  void givenExportActionWhenExecuteThenNeverCollectsPuTransferOutcome() {
+    Set<MigrationFileType> executed = ConcurrentHashMap.newKeySet();
+
+    planExecutor.execute(
+      request(MigrationFileType.ORGANIZATIONS).action(MigrationAction.EXPORT),
+      operations(executed, MigrationFileType.ORGANIZATIONS));
+
+    assertEquals(Set.of(MigrationFileType.ORGANIZATIONS), executed);
   }
 
   private void visitPlan(MigrationFileType fileType, Set<MigrationFileType> visited) {
