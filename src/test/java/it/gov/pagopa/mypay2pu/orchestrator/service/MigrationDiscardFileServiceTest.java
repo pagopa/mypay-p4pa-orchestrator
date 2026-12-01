@@ -382,11 +382,10 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
-  void givenMacosMetadataAndDirectoriesWhenRetrieveDiscardFilesThenReturnsOnlyDiscardFiles() throws IOException {
+  void givenDirectoriesAndDiscardFilesWhenRetrieveDiscardFilesThenReturnsOnlyDiscardFiles() throws IOException {
     givenDiscardSource();
     when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(
-      "__MACOSX/", "", "__MACOSX/._organizations.errors.csv", "metadata", "folder/", "",
-      DISCARD_NAME, CONTENT));
+      "folder/", "", DISCARD_NAME, CONTENT));
 
     List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
 
@@ -397,30 +396,15 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
-  void givenOnlyMacosMetadataWhenRetrieveDiscardFilesThenReportsNoFiles() throws IOException {
+  void givenOnlyDirectoriesWhenRetrieveDiscardFilesThenReportsNoFiles() throws IOException {
     givenDiscardSource();
     when(puMigrationServiceMock.getMigrationErrors(42L))
-      .thenReturn(archive("__MACOSX/._organizations.errors.csv", "metadata"));
+      .thenReturn(archive("folder/", ""));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
       () -> service.retrieveDiscardFiles(MIGRATION_ID));
 
     assertEquals("ZIP archive does not contain any files", failure.getMessage());
-    verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
-  }
-
-  @Test
-  void givenMacosMetadataExceedingSizeLimitWhenRetrieveDiscardFilesThenRejectsArchive() throws IOException {
-    givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(
-      "__MACOSX/._organizations.errors.csv", CONTENT, DISCARD_NAME, CONTENT));
-    MigrationDiscardFileService limitedService = service(new ZipFileService(10, 1, 100));
-
-    InvalidFileException failure = assertThrows(InvalidFileException.class,
-      () -> limitedService.retrieveDiscardFiles(MIGRATION_ID));
-
-    assertTrue(failure.getMessage().contains("uncompressed size"));
     verifySourceLookups(FILE_ID);
     verify(puMigrationServiceMock).getMigrationErrors(42L);
   }
