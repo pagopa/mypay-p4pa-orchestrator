@@ -85,7 +85,7 @@ public class TransferOutcomeCollector {
   }
 
   private Duration checkDeadline(Instant deadline, MigrationFileExecution file) {
-    Duration remaining = Duration.between(OffsetDateTime.now(Constants.ZONEID).toInstant(), deadline);
+    Duration remaining = Duration.between(Instant.now(), deadline);
     if (remaining.isNegative() || remaining.isZero()) {
       throw new IllegalStateException(
         "Timed out waiting for PU transfer outcome for upload " + file.getUploadId());
