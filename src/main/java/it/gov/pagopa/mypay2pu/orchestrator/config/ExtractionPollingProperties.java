@@ -43,6 +43,6 @@ public record ExtractionPollingProperties(Duration statusPollInterval, Duration 
 
   private static void validateTimeout(String name, Duration timeout, Duration interval) {
     Utilities.validateDurationAtLeast(name, timeout, MIN_TIMEOUT);
-    Utilities.validateDurationGreaterThan(name, timeout, interval);
+    Utilities.validateDurationAtLeast(name, timeout, interval);
   }
 }

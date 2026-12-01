@@ -10,6 +10,6 @@ public record TransferOutcomePollingProperties(Duration statusPollInterval, Dura
   public TransferOutcomePollingProperties {
     Utilities.validateAtLeastOneSecond("status-poll-interval", statusPollInterval);
     Utilities.validateAtLeastOneSecond("status-timeout", statusTimeout);
-    Utilities.validateDurationGreaterThan("status-timeout", statusTimeout, statusPollInterval);
+    Utilities.validateDurationAtLeast("status-timeout", statusTimeout, statusPollInterval);
   }
 }

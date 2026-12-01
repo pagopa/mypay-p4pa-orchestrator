@@ -110,22 +110,22 @@ public class UtilitiesTest {
 
   @ParameterizedTest
   @ValueSource(longs = {30, 31, Long.MAX_VALUE})
-  void givenTimeoutAtOrAboveIntervalWhenValidateTimeoutAtLeastPollIntervalThenAcceptsTimeout(long seconds) {
+  void givenTimeoutAtOrAboveIntervalWhenValidateDurationAtLeastThenAcceptsTimeout(long seconds) {
     Duration timeout = Duration.ofSeconds(seconds);
     Duration interval = Duration.ofSeconds(30);
 
-    Assertions.assertDoesNotThrow(() -> Utilities.validateDurationGreaterThan("status-timeout", timeout, interval));
+    Assertions.assertDoesNotThrow(() -> Utilities.validateDurationAtLeast("status-timeout", timeout, interval));
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"status-timeout", "timeouts.defaults.short-running", "timeouts.defaults.long-running"})
-  void givenTimeoutBelowIntervalWhenValidateTimeoutAtLeastPollIntervalThenPreservesErrorMessage(String name) {
+  void givenTimeoutBelowIntervalWhenValidateDurationAtLeastThenReportsMinimum(String name) {
     Duration timeout = Duration.ofSeconds(30);
     Duration interval = Duration.ofSeconds(31);
     IllegalArgumentException exception = Assertions.assertThrows(IllegalArgumentException.class,
-      () -> Utilities.validateDurationGreaterThan(name, timeout, interval));
+      () -> Utilities.validateDurationAtLeast(name, timeout, interval));
 
-    Assertions.assertEquals(name + " must be at least status-poll-interval", exception.getMessage());
+    Assertions.assertEquals(name + " must be at least 31 seconds", exception.getMessage());
   }
 
   private static Stream<Arguments> invalidPositiveDurations() {
