@@ -12,7 +12,6 @@ import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -85,7 +84,7 @@ public class TransferOutcomeCollector {
   }
 
   private Duration checkDeadline(Instant deadline, MigrationFileExecution file) {
-    Duration remaining = Duration.between(OffsetDateTime.now(Constants.ZONEID).toInstant(), deadline);
+    Duration remaining = Duration.between(Instant.now(), deadline);
     if (remaining.isNegative() || remaining.isZero()) {
       throw new IllegalStateException(
         "Timed out waiting for PU transfer outcome for upload " + file.getUploadId());
