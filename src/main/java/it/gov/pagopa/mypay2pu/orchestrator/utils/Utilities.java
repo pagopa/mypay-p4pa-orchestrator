@@ -23,7 +23,7 @@ public class Utilities {
     validateDurationAtLeast(name, value, Duration.ofSeconds(1));
   }
 
-  public static void validateDurationAtLeast(String name, Duration value, Duration minimum) {
+  public static void validateDurationGreaterThan(String name, Duration value, Duration minimum) {
     if (value == null || value.compareTo(minimum) < 0) {
       throw new IllegalArgumentException(name + " must be at least " + minimum.toSeconds() + " seconds");
     }
