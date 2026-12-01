@@ -76,54 +76,54 @@ public class UtilitiesTest {
 
   @ParameterizedTest
   @ValueSource(longs = {0, 1, 500, 999999999})
-  void givenDurationAtLeastOneSecondWhenValidateAtLeastOneSecondThenAcceptsDuration(long nanos) {
+  void givenDurationAtLeastOneSecondWhenValidateDurationGreaterThanOneSecondThenAcceptsDuration(long nanos) {
     Duration value = Duration.ofSeconds(1, nanos);
 
-    Assertions.assertDoesNotThrow(() -> Utilities.validateAtLeastOneSecond("status-poll-interval", value));
+    Assertions.assertDoesNotThrow(() -> Utilities.validateDurationGreaterThanOneSecond("status-poll-interval", value));
   }
 
   @ParameterizedTest
   @MethodSource("invalidPositiveDurations")
-  void givenInvalidDurationWhenValidateAtLeastOneSecondThenRejectsDuration(Duration value) {
+  void givenInvalidDurationWhenValidateDurationGreaterThanOneSecondThenRejectsDuration(Duration value) {
     IllegalArgumentException exception = Assertions.assertThrows(IllegalArgumentException.class,
-      () -> Utilities.validateAtLeastOneSecond("status-timeout", value));
+      () -> Utilities.validateDurationGreaterThanOneSecond("status-timeout", value));
 
     Assertions.assertEquals("status-timeout must be at least 1 seconds", exception.getMessage());
   }
 
   @ParameterizedTest
   @MethodSource("validMinimumDurations")
-  void givenDurationAtOrAboveMinimumWhenValidateDurationAtLeastThenAcceptsDuration(
+  void givenDurationAtOrAboveMinimumWhenValidateDurationGreaterThanThenAcceptsDuration(
     Duration value, Duration minimum) {
-    Assertions.assertDoesNotThrow(() -> Utilities.validateDurationAtLeast("status-timeout", value, minimum));
+    Assertions.assertDoesNotThrow(() -> Utilities.validateDurationGreaterThan("status-timeout", value, minimum));
   }
 
   @ParameterizedTest
   @MethodSource("invalidMinimumDurations")
-  void givenInvalidDurationWhenValidateDurationAtLeastThenRejectsDuration(
+  void givenInvalidDurationWhenValidateDurationGreaterThanThenRejectsDuration(
     String name, Duration value, Duration minimum, String message) {
     IllegalArgumentException exception = Assertions.assertThrows(IllegalArgumentException.class,
-      () -> Utilities.validateDurationAtLeast(name, value, minimum));
+      () -> Utilities.validateDurationGreaterThan(name, value, minimum));
 
     Assertions.assertEquals(message, exception.getMessage());
   }
 
   @ParameterizedTest
   @ValueSource(longs = {30, 31, Long.MAX_VALUE})
-  void givenTimeoutAtOrAboveIntervalWhenValidateDurationAtLeastThenAcceptsTimeout(long seconds) {
+  void givenTimeoutAtOrAboveIntervalWhenValidateDurationGreaterThanThenAcceptsTimeout(long seconds) {
     Duration timeout = Duration.ofSeconds(seconds);
     Duration interval = Duration.ofSeconds(30);
 
-    Assertions.assertDoesNotThrow(() -> Utilities.validateDurationAtLeast("status-timeout", timeout, interval));
+    Assertions.assertDoesNotThrow(() -> Utilities.validateDurationGreaterThan("status-timeout", timeout, interval));
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"status-timeout", "timeouts.defaults.short-running", "timeouts.defaults.long-running"})
-  void givenTimeoutBelowIntervalWhenValidateDurationAtLeastThenReportsMinimum(String name) {
+  void givenTimeoutBelowIntervalWhenValidateDurationGreaterThanThenReportsMinimum(String name) {
     Duration timeout = Duration.ofSeconds(30);
     Duration interval = Duration.ofSeconds(31);
     IllegalArgumentException exception = Assertions.assertThrows(IllegalArgumentException.class,
-      () -> Utilities.validateDurationAtLeast(name, timeout, interval));
+      () -> Utilities.validateDurationGreaterThan(name, timeout, interval));
 
     Assertions.assertEquals(name + " must be at least 31 seconds", exception.getMessage());
   }
@@ -144,6 +144,8 @@ public class UtilitiesTest {
       Arguments.of(Duration.ofSeconds(11), Duration.ofSeconds(10)),
       Arguments.of(Duration.ofSeconds(10, 1), Duration.ofSeconds(10)),
       Arguments.of(Duration.ofMillis(10500), Duration.ofSeconds(10)),
+      Arguments.of(Duration.ofMillis(1500), Duration.ofMillis(1500)),
+      Arguments.of(Duration.ofSeconds(1, 2), Duration.ofSeconds(1, 1)),
       Arguments.of(Duration.ofMinutes(30), Duration.ofMinutes(30)),
       Arguments.of(Duration.ofMillis(1800500), Duration.ofMinutes(30)),
       Arguments.of(Duration.ofHours(1), Duration.ofMinutes(30))
@@ -162,6 +164,10 @@ public class UtilitiesTest {
       Arguments.of("status-poll-interval", Duration.ofSeconds(-1), minimumInterval, intervalMessage),
       Arguments.of("status-poll-interval", Duration.ofSeconds(9), minimumInterval, intervalMessage),
       Arguments.of("status-poll-interval", Duration.ofNanos(9999999999L), minimumInterval, intervalMessage),
+      Arguments.of("status-timeout", Duration.ofMillis(1499), Duration.ofMillis(1500),
+        "status-timeout must be at least 1.5 seconds"),
+      Arguments.of("status-timeout", Duration.ofSeconds(1), Duration.ofSeconds(1, 1),
+        "status-timeout must be at least 1.000000001 seconds"),
       Arguments.of("timeouts.defaults.short-running", null, minimumTimeout, timeoutMessage),
       Arguments.of("timeouts.defaults.short-running", Duration.ofSeconds(1799), minimumTimeout, timeoutMessage),
       Arguments.of("timeouts.defaults.short-running", Duration.ofMillis(1799999), minimumTimeout, timeoutMessage)

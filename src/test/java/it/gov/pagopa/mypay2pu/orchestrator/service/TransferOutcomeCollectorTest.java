@@ -16,8 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.Month;
-import java.time.OffsetDateTime;
-import java.util.Arrays;
+import java.time.temporal.TemporalAccessor;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -48,7 +47,7 @@ class TransferOutcomeCollectorTest {
   private static final Instant NOW = ACCEPTED_AT.atZone(Constants.ZONEID).toInstant();
   @Mock private MigrationFileExecutionTransferOutcomeService transferOutcomeServiceMock;
   @Mock private PuMigrationService puMigrationServiceMock;
-  private MockedStatic<OffsetDateTime> currentTimeMock;
+  private MockedStatic<Instant> currentTimeMock;
   private int expectedTimeReads;
 
   @AfterEach
@@ -56,7 +55,13 @@ class TransferOutcomeCollectorTest {
     try {
       verifyNoMoreInteractions(transferOutcomeServiceMock, puMigrationServiceMock);
       if (currentTimeMock != null) {
-        currentTimeMock.verify(() -> OffsetDateTime.now(Constants.ZONEID), times(expectedTimeReads));
+        currentTimeMock.verify(Instant::now, times(expectedTimeReads));
+        int expectedDeadlineCalculations = expectedTimeReads == 0 ? 0 : 1;
+        currentTimeMock.verify(() -> Instant.ofEpochSecond(anyLong(), anyLong()),
+          atLeast(expectedDeadlineCalculations));
+        currentTimeMock.verify(() -> Instant.ofEpochSecond(anyLong()), atLeast(0));
+        currentTimeMock.verify(() -> Instant.ofEpochMilli(anyLong()), atLeast(0));
+        currentTimeMock.verify(() -> Instant.from(any(TemporalAccessor.class)), atLeast(expectedTimeReads));
         currentTimeMock.verifyNoMoreInteractions();
       }
     } finally {
@@ -559,13 +564,14 @@ class TransferOutcomeCollectorTest {
   }
 
   private TransferOutcomeCollector collector(int expectedTimeReads, Instant now, Instant... followingTimes) {
-    OffsetDateTime currentTime = now.atZone(Constants.ZONEID).toOffsetDateTime();
-    OffsetDateTime[] nextTimes = Arrays.stream(followingTimes)
-      .map(instant -> instant.atZone(Constants.ZONEID).toOffsetDateTime())
-      .toArray(OffsetDateTime[]::new);
     this.expectedTimeReads = expectedTimeReads;
-    currentTimeMock = mockStatic(OffsetDateTime.class);
-    currentTimeMock.when(() -> OffsetDateTime.now(Constants.ZONEID)).thenReturn(currentTime, nextTimes);
+    currentTimeMock = mockStatic(Instant.class);
+    // Keep JDK factories real for deadline arithmetic and logging timestamps.
+    currentTimeMock.when(() -> Instant.ofEpochSecond(anyLong(), anyLong())).thenCallRealMethod();
+    currentTimeMock.when(() -> Instant.ofEpochSecond(anyLong())).thenCallRealMethod();
+    currentTimeMock.when(() -> Instant.ofEpochMilli(anyLong())).thenCallRealMethod();
+    currentTimeMock.when(() -> Instant.from(any(TemporalAccessor.class))).thenCallRealMethod();
+    currentTimeMock.<Instant>when(Instant::now).thenReturn(now, followingTimes);
     return new TransferOutcomeCollector(transferOutcomeServiceMock, puMigrationServiceMock,
       new MigrationFileExecutionTransferOutcomeValidator(),
       new TransferOutcomePollingProperties(Duration.ofSeconds(1), Duration.ofHours(12)));
