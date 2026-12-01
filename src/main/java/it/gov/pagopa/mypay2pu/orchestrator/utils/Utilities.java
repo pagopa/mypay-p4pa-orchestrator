@@ -19,7 +19,7 @@ public class Utilities {
       : null;
   }
 
-  public static void validateAtLeastOneSecond(String name, Duration value) {
+  public static void validateDurationGreaterThanOneSecond(String name, Duration value) {
     validateDurationAtLeast(name, value, Duration.ofSeconds(1));
   }
 
