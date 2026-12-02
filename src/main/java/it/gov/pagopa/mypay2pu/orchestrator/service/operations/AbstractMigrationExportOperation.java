@@ -73,7 +73,7 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
    * @throws IllegalStateException if extraction cannot proceed or does not complete successfully
    */
   @Override
-  public final void execute(MigrationRequestDto request) {
+  public void execute(MigrationRequestDto request) {
     UUID migrationId = request.getMigrationId();
     MigrationFileExecution fileExecution = migrationFileExecutionExportService.ensurePending(migrationId, fileType);
     String extractionId = prepareExtraction(request, fileExecution);

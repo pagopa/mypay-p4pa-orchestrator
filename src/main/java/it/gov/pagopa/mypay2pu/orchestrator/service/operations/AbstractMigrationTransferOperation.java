@@ -18,6 +18,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.Resource;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -64,27 +65,30 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
   @Override
   public final void execute(MigrationRequestDto request) {
     UUID migrationId = request.getMigrationId();
-    MigrationFileExecution fileExecution = transferService.findRequiredByMigrationIdAndFileType(migrationId, fileType);
+    List<MigrationFileExecution> fileExecutions = transferService.findRequiredByMigrationIdAndFileType(migrationId, fileType);
 
-    MigrationFileExecutionStatus status = fileExecution.getStatus();
-    switch (status) {
-      case WAITING_PU, COMPLETED, WARNING -> transferOutcomeCollector.collect(fileExecution);
-      case TRANSFERING -> throw new ConflictException(
-        "INVALID_MIGRATION_FILE_EXECUTION_TRANSITION",
-        "Transfer for migration %s and file type %s is already in progress"
-          .formatted(migrationId, fileType)
-      );
-      case FAILED -> throw alreadyFailed(fileExecution);
-      case EXPORTED -> {
-        MigrationFileExecution acceptedFileExecution = uploadExportedFile(request, fileExecution);
-        transferOutcomeCollector.collect(acceptedFileExecution);
+    fileExecutions.forEach(fileExecution -> {
+      MigrationFileExecutionStatus status = fileExecution.getStatus();
+      switch (status) {
+        case WAITING_PU, COMPLETED, WARNING ->
+          transferOutcomeCollector.collect(fileExecution);
+        case TRANSFERING -> throw new ConflictException(
+          "INVALID_MIGRATION_FILE_EXECUTION_TRANSITION",
+          "Transfer for migration %s and file type %s is already in progress"
+            .formatted(migrationId, fileType)
+        );
+        case FAILED -> throw alreadyFailed(fileExecution);
+        case EXPORTED -> {
+          MigrationFileExecution acceptedFileExecution = uploadExportedFile(request, fileExecution);
+          transferOutcomeCollector.collect(acceptedFileExecution);
+        }
+        default -> throw new ConflictException(
+          "TRANSFER_FILE_NOT_READY",
+          "File type %s for migration %s is not ready for transfer (status=%s)"
+            .formatted(fileType, migrationId, fileExecution.getStatus())
+        );
       }
-      default -> throw new ConflictException(
-        "TRANSFER_FILE_NOT_READY",
-        "File type %s for migration %s is not ready for transfer (status=%s)"
-          .formatted(fileType, migrationId, fileExecution.getStatus())
-      );
-    }
+    });
   }
 
   private MigrationFileExecution uploadExportedFile(MigrationRequestDto request, MigrationFileExecution fileExecution) {

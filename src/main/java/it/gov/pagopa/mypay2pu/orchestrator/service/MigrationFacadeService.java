@@ -19,7 +19,9 @@ public class MigrationFacadeService {
   private final MigrationPlanExecutorService planExecutor;
 
   private final Map<MigrationFileType, MigrationExportOperation> migrationExportOperations;
+  private final Map<MigrationFileType, MigrationExportOperation> migrationExportRejectOnlyOperations;
   private final Map<MigrationFileType, MigrationTransferOperation> migrationTransferOperations;
+  private final Map<MigrationFileType, MigrationOperation> migrationCompleteOperations;
   private final Map<MigrationFileType, MigrationOperation> migrationCompleteOperations;
 
   public MigrationFacadeService(MigrationPlanExecutorService planExecutor, ApplicationContext applicationContext) {
@@ -39,6 +41,16 @@ public class MigrationFacadeService {
       ));
 
     this.migrationCompleteOperations = migrationExportOperations.entrySet().stream()
+      .filter(entry -> migrationTransferOperations.containsKey(entry.getKey()))
+      .collect(Collectors.toUnmodifiableMap(
+        Map.Entry::getKey,
+        entry -> new MigrationCompleteOperation(
+          entry.getValue(),
+          migrationTransferOperations.get(entry.getKey())
+        )
+      ));
+
+    this.migrationCompleteRejectOnlyOperations = migrationExporRejectionOnlyOperations.entrySet().stream()
       .filter(entry -> migrationTransferOperations.containsKey(entry.getKey()))
       .collect(Collectors.toUnmodifiableMap(
         Map.Entry::getKey,
