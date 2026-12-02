@@ -85,6 +85,25 @@ public class MigrationDiscardFileService {
   private Map<String, byte[]> retrieveDiscardContents(
     MigrationFileExecution file, List<MigrationFileExecutionDetail> details
   ) {
+    Set<String> names = validateDiscardReferences(file, details);
+    Optional<Map<String, byte[]>> stored = sharedFolderService.findDiscardFiles(file, List.copyOf(names));
+    if (stored.isPresent()) {
+      return stored.get();
+    }
+    Resource archive = puMigrationService.getMigrationErrors(file.getUploadId());
+    if (archive == null) {
+      throw new NotFoundException("MIGRATION_DISCARD_FILES_NOT_FOUND",
+        "PU returned no discard archive for upload " + file.getUploadId());
+    }
+    Map<String, byte[]> entries = zipFileService.readEntries(archive);
+    validateDiscardEntries(file, details, entries);
+    sharedFolderService.saveDiscardFiles(file, entries);
+    return entries;
+  }
+
+  private Set<String> validateDiscardReferences(
+    MigrationFileExecution file, List<MigrationFileExecutionDetail> details
+  ) {
     if (file.getUploadId() == null || file.getUploadId() <= 0) {
       throw invalidReference("Missing positive uploadId for file execution " + file.getId());
     }
@@ -98,16 +117,12 @@ public class MigrationDiscardFileService {
           + ": " + detail.getDiscardFileName());
       }
     }
-    Optional<Map<String, byte[]>> stored = sharedFolderService.findDiscardFiles(file, List.copyOf(names));
-    if (stored.isPresent()) {
-      return stored.get();
-    }
-    Resource archive = puMigrationService.getMigrationErrors(file.getUploadId());
-    if (archive == null) {
-      throw new NotFoundException("MIGRATION_DISCARD_FILES_NOT_FOUND",
-        "PU returned no discard archive for upload " + file.getUploadId());
-    }
-    Map<String, byte[]> entries = zipFileService.readEntries(archive);
+    return names;
+  }
+
+  private void validateDiscardEntries(
+    MigrationFileExecution file, List<MigrationFileExecutionDetail> details, Map<String, byte[]> entries
+  ) {
     for (MigrationFileExecutionDetail detail : details) {
       if (!entries.containsKey(detail.getDiscardFileName())) {
         throw new NotFoundException("MIGRATION_DISCARD_FILE_NOT_FOUND",
@@ -115,11 +130,9 @@ public class MigrationDiscardFileService {
             .formatted(detail.getDiscardFileName(), detail.getId(), file.getUploadId()));
       }
     }
-    if (entries.size() != names.size()) {
+    if (entries.size() != details.size()) {
       throw invalidReference("PU returned unreferenced discard files for upload " + file.getUploadId());
     }
-    sharedFolderService.saveDiscardFiles(file, entries);
-    return entries;
   }
 
   private boolean hasDiscardFile(MigrationFileExecutionDetail detail) {

@@ -192,7 +192,7 @@ class MigrationTransferOutcomePersistenceTest {
   }
 
   @Test
-  void givenSuccessivePartialSnapshotsWhenRecordTransferOutcomeThenUpdatesObservedDetailsWithoutPrematureFinalization() {
+  void givenSuccessivePartialSnapshotsWhenRecordTransferOutcomeThenReconcilesMissingDetailsAndIgnoresLateReplay() {
     createFile();
     UUID secondId = detailRepository.saveAndFlush(MigrationFileExecutionDetail.builder()
       .migrationFileExecutionId(fileId).fileName("IPA_TEST_3-organizations.csv").ipaCode("IPA_TEST_3")
@@ -234,6 +234,9 @@ class MigrationTransferOutcomePersistenceTest {
     assertEquals(MigrationFileExecutionStatus.WARNING, fileRepository.findById(fileId).orElseThrow().getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL,
       detailRepository.findById(detailId).orElseThrow().getStatus());
+    MigrationFileExecutionDetail missingOutcome = detailRepository.findById(secondId).orElseThrow();
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, missingOutcome.getStatus());
+    assertEquals("status unknown", missingOutcome.getErrorDescription());
     service.recordTransferOutcome(fileId, completed, List.of(secondTerminal, firstTerminal));
 
     MigrationFileExecutionDetail finalized = detailRepository.findById(detailId).orElseThrow();
@@ -242,6 +245,8 @@ class MigrationTransferOutcomePersistenceTest {
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL, finalized.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.FAILED, secondFinalized.getStatus());
     assertEquals("status unknown", secondFinalized.getErrorDescription());
+    assertEquals(missingOutcome, secondFinalized);
+    assertEquals(missingOutcome.getUpdateDate(), secondFinalized.getUpdateDate());
     assertNull(finalized.getNumTotalRows());
     assertEquals(8L, finalized.getNumCorrectlyImportedRows());
     assertEquals(5L, secondFinalized.getNumTotalRows());

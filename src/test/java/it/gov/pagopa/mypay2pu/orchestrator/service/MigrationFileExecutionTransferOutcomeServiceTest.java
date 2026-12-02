@@ -179,7 +179,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
   @ParameterizedTest
   @MethodSource("incompleteSnapshots")
-  void givenIncompleteSnapshotWhenRecordTransferOutcomeThenRemainsWaiting(
+  void givenIncompleteSnapshotWhenRecordTransferOutcomeThenReconcilesMissingDetailsOrKeepsWaiting(
     List<UploadDetails> details, Integer expectedCount
   ) {
     MigrationFileExecutionDetail original = exportedDetail();
@@ -385,7 +385,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
-  void givenPartialSnapshotWhenRecordTransferOutcomeThenLeavesMissingExportedDetailsWaiting() {
+  void givenTerminalPartialSnapshotWhenRecordTransferOutcomeThenFailsMissingExportedDetailsAndWarns() {
     MigrationFileExecutionDetail first = exportedDetail();
     MigrationFileExecutionDetail second = exportedDetail("IPA_TEST_3-organizations.csv");
     prepare(List.of(first, second));
@@ -786,7 +786,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
   @ParameterizedTest
   @EnumSource(value = IngestionFlowFileStatus.class, names = {"UPLOADED", "PROCESSING", "WAITING_FILE"})
-  void givenFailureWithUnfinishedDetailWhenRecordTransferOutcomeThenReplaysWithoutWriting(
+  void givenErrorWithUnfinishedDetailWhenRecordTransferOutcomeThenKeepsPollingAndPersistsEachSnapshot(
     IngestionFlowFileStatus pendingStatus
   ) {
     MigrationFileExecutionDetail first = exportedDetail();

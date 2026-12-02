@@ -14,6 +14,7 @@ import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -67,16 +68,9 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail =
       correlateDetails(snapshot, existing, file.getFileType());
     boolean missingExisting = snapshot.size() != existing.size();
-    Set<String> observedFileNames = uploadDetailId2MigrationFileDetail.values().stream()
-      .map(MigrationFileExecutionDetail::getFileName).collect(Collectors.toSet());
-    List<MigrationFileExecutionDetail> unknownDetails = existing.stream()
-      .filter(detail -> !observedFileNames.contains(detail.getFileName()))
-      .filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU
-        || (detail.getStatus() == MigrationFileExecutionDetailStatus.FAILED
-          && STATUS_UNKNOWN.equals(detail.getErrorDescription())))
-      .toList();
-    boolean reconcileUnknown = upload.getStatus() == UploadsStatusEnum.COMPLETED
-      && snapshot.stream().allMatch(this::isTerminalDetail) && !unknownDetails.isEmpty();
+    List<MigrationFileExecutionDetail> unknownDetails =
+      findUnknownDetails(existing, uploadDetailId2MigrationFileDetail.values());
+    boolean reconcileUnknown = shouldReconcileUnknownDetails(upload, snapshot, unknownDetails);
     MigrationFileExecutionStatus target = reconcileUnknown ? WARNING : resolveOutcome(upload, snapshot, missingExisting);
 
     if (isCompleted) {
@@ -90,10 +84,7 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       detailMapper.updateMigrationFileExecutionDetail(original, detail);
     });
     if (reconcileUnknown) {
-      unknownDetails.forEach(detail -> {
-        detail.setStatus(MigrationFileExecutionDetailStatus.FAILED);
-        detail.setErrorDescription(STATUS_UNKNOWN);
-      });
+      failUnknownDetails(unknownDetails);
     }
     if (target == FAILED) {
       failWaitingDetails(existing);
@@ -150,6 +141,34 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       return fileName.replaceFirst("-\\d+_\\d+\\.csv$", "-migration-2_0.csv");
     }
     return fileName;
+  }
+
+  private List<MigrationFileExecutionDetail> findUnknownDetails(
+    List<MigrationFileExecutionDetail> existing,
+    Collection<MigrationFileExecutionDetail> observed
+  ) {
+    Set<String> observedFileNames = observed.stream()
+      .map(MigrationFileExecutionDetail::getFileName).collect(Collectors.toSet());
+    return existing.stream()
+      .filter(detail -> !observedFileNames.contains(detail.getFileName()))
+      .filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU
+        || (detail.getStatus() == MigrationFileExecutionDetailStatus.FAILED
+          && STATUS_UNKNOWN.equals(detail.getErrorDescription())))
+      .toList();
+  }
+
+  private boolean shouldReconcileUnknownDetails(
+    Uploads upload, List<UploadDetails> snapshot, List<MigrationFileExecutionDetail> unknownDetails
+  ) {
+    return upload.getStatus() == UploadsStatusEnum.COMPLETED
+      && snapshot.stream().allMatch(this::isTerminalDetail) && !unknownDetails.isEmpty();
+  }
+
+  private void failUnknownDetails(List<MigrationFileExecutionDetail> details) {
+    for (MigrationFileExecutionDetail detail : details) {
+      detail.setStatus(MigrationFileExecutionDetailStatus.FAILED);
+      detail.setErrorDescription(STATUS_UNKNOWN);
+    }
   }
 
   private void failWaitingDetails(List<MigrationFileExecutionDetail> details) {
