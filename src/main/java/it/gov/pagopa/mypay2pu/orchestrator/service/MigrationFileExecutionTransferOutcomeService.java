@@ -114,12 +114,8 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     List<MigrationFileExecutionDetail> existing,
     MigrationFileType fileType
   ) {
-    Function<MigrationFileExecutionDetail, String> detailFileNameNormalizer =
-      fileType == MigrationFileType.DEBT_POSITIONS
-        ? detail -> detail.getFileName().replaceFirst("-\\d+_\\d+\\.csv$", "-migration-2_0.csv")
-        : MigrationFileExecutionDetail::getFileName;
     Map<String, MigrationFileExecutionDetail> fileName2MigrationFileDetail = existing.stream()
-      .collect(Collectors.toMap(detailFileNameNormalizer, Function.identity()));
+      .collect(Collectors.toMap(detail -> normalizeDetailFileName(detail.getFileName(), fileType), Function.identity()));
     return snapshot.stream().collect(Collectors.toMap(UploadDetails::getUploadDetailId, detail -> {
       MigrationFileExecutionDetail original = fileName2MigrationFileDetail.get(detail.getFileName());
       if (original == null) {
@@ -128,6 +124,13 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       }
       return original;
     }));
+  }
+
+  private String normalizeDetailFileName(String fileName, MigrationFileType fileType) {
+    if (fileType == MigrationFileType.DEBT_POSITIONS) {
+      return fileName.replaceFirst("-\\d+_\\d+\\.csv$", "-migration-2_0.csv");
+    }
+    return fileName;
   }
 
   private void failWaitingDetails(List<MigrationFileExecutionDetail> details) {
