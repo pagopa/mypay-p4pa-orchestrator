@@ -845,10 +845,10 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
   @ParameterizedTest
   @MethodSource("migrationFileNames")
-  void givenMigrationTokenVariantsWhenRecordTransferOutcomeThenMatchesWithoutRenamingAndReplays(
-    String exportedFileName, String puFileName
+  void givenFileTypeAndExpectedFilenameWhenRecordTransferOutcomeThenMatchesWithoutRenamingAndReplays(
+    MigrationFileType fileType, String exportedFileName, String puFileName
   ) {
-    file.setFileType(MigrationFileType.DEBT_POSITIONS);
+    file.setFileType(fileType);
     MigrationFileExecutionDetail original = exportedDetail(exportedFileName);
     UUID originalId = original.getId();
     prepare(List.of(original));
@@ -874,8 +874,18 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   static Stream<Arguments> migrationFileNames() {
-    return Stream.of(Arguments.of(PLAIN_NAME, MIGRATION_NAME), Arguments.of(MIGRATION_NAME, PLAIN_NAME),
-      Arguments.of(MIGRATION_NAME, MIGRATION_NAME), Arguments.of(PLAIN_NAME, PLAIN_NAME));
+    return Stream.concat(
+      Stream.of(
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, PLAIN_NAME, MIGRATION_NAME),
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, PLAIN_NAME.replace("-2_0.csv", "-12_34.csv"), MIGRATION_NAME),
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, PLAIN_NAME.replace(".csv", ".zip"),
+          PLAIN_NAME.replace(".csv", ".zip")),
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, "R_LOMBAR-migration-part001-1_0.csv",
+          "R_LOMBAR-migration-part001-migration-2_0.csv"),
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, "R_LOMBAR-part001.csv", "R_LOMBAR-part001.csv")),
+      Stream.of(MigrationFileType.values())
+        .filter(fileType -> fileType != MigrationFileType.DEBT_POSITIONS)
+        .map(fileType -> Arguments.of(fileType, PLAIN_NAME, PLAIN_NAME)));
   }
 
   @Test
@@ -901,57 +911,16 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     verify(fileRepositoryMock).save(file);
   }
 
-  @Test
-  void givenCollidingExportedNamesWhenRecordTransferOutcomeThenRejectsBeforeMutatingDetails() {
-    file.setFileType(MigrationFileType.DEBT_POSITIONS);
-    MigrationFileExecutionDetail first = exportedDetail(PLAIN_NAME);
-    MigrationFileExecutionDetail second = exportedDetail(MIGRATION_NAME);
-    prepare(List.of(first, second));
-    Uploads upload = upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2);
-    List<UploadDetails> snapshot = List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileName(PLAIN_NAME));
-
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> service.recordTransferOutcome(FILE_ID, upload, snapshot));
-
-    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
-    assertEquals(WAITING_PU, file.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, first.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, second.getStatus());
-    assertNull(first.getUploadDetailId());
-    assertNull(second.getUploadDetailId());
-    verifyReads();
-  }
-
-  @Test
-  void givenCollidingPuNamesWhenRecordTransferOutcomeThenRejectsBeforeMutatingDetails() {
-    file.setFileType(MigrationFileType.DEBT_POSITIONS);
-    MigrationFileExecutionDetail first = exportedDetail(PLAIN_NAME);
-    MigrationFileExecutionDetail second = exportedDetail(SECOND_NAME);
-    prepare(List.of(first, second));
-    Uploads upload = upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2);
-    List<UploadDetails> snapshot = List.of(
-      detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileName(PLAIN_NAME),
-      detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).uploadDetailId(124L).fileName(MIGRATION_NAME));
-
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> service.recordTransferOutcome(FILE_ID, upload, snapshot));
-
-    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
-    assertEquals(WAITING_PU, file.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, first.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, second.getStatus());
-    assertNull(first.getUploadDetailId());
-    assertNull(second.getUploadDetailId());
-    verifyReads();
-  }
-
-  @Test
-  void givenDifferentFilenameWhenRecordTransferOutcomeThenRejectsBeforeMutatingDetails() {
-    file.setFileType(MigrationFileType.DEBT_POSITIONS);
-    MigrationFileExecutionDetail original = exportedDetail(PLAIN_NAME);
+  @ParameterizedTest
+  @MethodSource("mismatchingFileNames")
+  void givenUnexpectedFilenameForFileTypeWhenRecordTransferOutcomeThenRejectsBeforeMutatingDetails(
+    MigrationFileType fileType, String exportedFileName, String puFileName
+  ) {
+    file.setFileType(fileType);
+    MigrationFileExecutionDetail original = exportedDetail(exportedFileName);
     prepare(List.of(original));
     Uploads upload = upload(UploadsStatusEnum.COMPLETED);
-    List<UploadDetails> snapshot = List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileName(SECOND_NAME));
+    List<UploadDetails> snapshot = List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileName(puFileName));
 
     InvalidValueException failure = assertThrows(InvalidValueException.class,
       () -> service.recordTransferOutcome(FILE_ID, upload, snapshot));
@@ -959,9 +928,23 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
     assertEquals(WAITING_PU, file.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, original.getStatus());
-    assertEquals(PLAIN_NAME, original.getFileName());
+    assertEquals(exportedFileName, original.getFileName());
     assertNull(original.getUploadDetailId());
     verifyReads();
+  }
+
+  static Stream<Arguments> mismatchingFileNames() {
+    return Stream.concat(
+      Stream.of(
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, PLAIN_NAME, PLAIN_NAME),
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, MIGRATION_NAME, PLAIN_NAME),
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, PLAIN_NAME, SECOND_NAME),
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, PLAIN_NAME, MIGRATION_NAME.replace(".csv", ".zip")),
+        Arguments.of(MigrationFileType.DEBT_POSITIONS, PLAIN_NAME.replace(".csv", ".zip"),
+          MIGRATION_NAME.replace(".csv", ".zip"))),
+      Stream.of(MigrationFileType.values())
+        .filter(fileType -> fileType != MigrationFileType.DEBT_POSITIONS)
+        .map(fileType -> Arguments.of(fileType, PLAIN_NAME, MIGRATION_NAME)));
   }
 
   private void prepare(List<MigrationFileExecutionDetail> existing) {
