@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.Resource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -96,15 +97,15 @@ class MigrationToolkitSharedFolderServiceTest {
     byte[] content = "discard content".getBytes(StandardCharsets.UTF_8);
     byte[] secondContent = "second content".getBytes(StandardCharsets.UTF_8);
 
-    service.saveDiscardFiles(execution, Map.of("errors.csv", content, "nested/second.csv", secondContent));
+    service.saveDiscardFiles(execution, Map.of("errors.csv", contentFile(content), "nested/second.csv", contentFile(secondContent)));
 
     assertArrayEquals(content, Files.readAllBytes(
       sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString()).resolve("42").resolve("errors.csv")));
-    Map<String, byte[]> stored = service.findDiscardFiles(execution, List.of("errors.csv", "nested/second.csv"))
-      .orElseThrow();
+    Map<String, Resource> stored = service.findDiscardFiles(execution, List.of("errors.csv", "nested/second.csv"));
     assertEquals(2, stored.size());
-    assertArrayEquals(content, stored.get("errors.csv"));
-    assertArrayEquals(secondContent, stored.get("nested/second.csv"));
+    assertTrue(stored.values().stream().allMatch(Resource::isFile));
+    assertArrayEquals(content, stored.get("errors.csv").getContentAsByteArray());
+    assertArrayEquals(secondContent, stored.get("nested/second.csv").getContentAsByteArray());
   }
 
   @Test
@@ -115,39 +116,41 @@ class MigrationToolkitSharedFolderServiceTest {
   }
 
   @Test
-  void givenPartialStoredSetWhenFindDiscardFilesThenReturnsEmpty() {
+  void givenPartialStoredSetWhenFindDiscardFilesThenReturnsAvailableFiles() throws IOException {
     MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
     MigrationFileExecution execution = discardExecution(MIGRATION_ID, 42L);
-    service.saveDiscardFiles(execution, Map.of("errors.csv", new byte[]{1}));
+    service.saveDiscardFiles(execution, Map.of("errors.csv", contentFile(new byte[]{1})));
 
-    assertTrue(service.findDiscardFiles(execution, List.of("errors.csv", "missing.csv")).isEmpty());
+    Map<String, Resource> stored = service.findDiscardFiles(execution, List.of("errors.csv", "missing.csv"));
+    assertEquals(1, stored.size());
+    assertArrayEquals(new byte[]{1}, stored.get("errors.csv").getContentAsByteArray());
   }
 
   @Test
-  void givenSameNameAcrossMigrationsAndUploadsWhenSaveDiscardFilesThenKeepsContentsSeparate() {
+  void givenSameNameAcrossMigrationsAndUploadsWhenSaveDiscardFilesThenKeepsContentsSeparate() throws IOException {
     MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
     MigrationFileExecution first = discardExecution(MIGRATION_ID, 42L);
     MigrationFileExecution otherUpload = discardExecution(MIGRATION_ID, 43L);
     MigrationFileExecution otherMigration = discardExecution(OTHER_MIGRATION_ID, 42L);
-    service.saveDiscardFiles(first, Map.of("errors.csv", new byte[]{1}));
-    service.saveDiscardFiles(otherUpload, Map.of("errors.csv", new byte[]{2}));
-    service.saveDiscardFiles(otherMigration, Map.of("errors.csv", new byte[]{3}));
+    service.saveDiscardFiles(first, Map.of("errors.csv", contentFile(new byte[]{1})));
+    service.saveDiscardFiles(otherUpload, Map.of("errors.csv", contentFile(new byte[]{2})));
+    service.saveDiscardFiles(otherMigration, Map.of("errors.csv", contentFile(new byte[]{3})));
 
-    assertArrayEquals(new byte[]{1}, service.findDiscardFiles(first, List.of("errors.csv")).orElseThrow().get("errors.csv"));
-    assertArrayEquals(new byte[]{2}, service.findDiscardFiles(otherUpload, List.of("errors.csv")).orElseThrow().get("errors.csv"));
-    assertArrayEquals(new byte[]{3}, service.findDiscardFiles(otherMigration, List.of("errors.csv")).orElseThrow().get("errors.csv"));
+    assertArrayEquals(new byte[]{1}, service.findDiscardFiles(first, List.of("errors.csv")).get("errors.csv").getContentAsByteArray());
+    assertArrayEquals(new byte[]{2}, service.findDiscardFiles(otherUpload, List.of("errors.csv")).get("errors.csv").getContentAsByteArray());
+    assertArrayEquals(new byte[]{3}, service.findDiscardFiles(otherMigration, List.of("errors.csv")).get("errors.csv").getContentAsByteArray());
   }
 
   @Test
   void givenExistingDiscardFileWhenSaveDiscardFilesThenReplacesWholeContentWithoutTemporaryFiles() throws IOException {
     MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
     MigrationFileExecution execution = discardExecution(MIGRATION_ID, 42L);
-    service.saveDiscardFiles(execution, Map.of("errors.csv", new byte[]{1, 2, 3}));
+    service.saveDiscardFiles(execution, Map.of("errors.csv", contentFile(new byte[]{1, 2, 3})));
 
-    service.saveDiscardFiles(execution, Map.of("errors.csv", new byte[]{4}));
+    service.saveDiscardFiles(execution, Map.of("errors.csv", contentFile(new byte[]{4})));
 
     assertArrayEquals(new byte[]{4}, service.findDiscardFiles(execution, List.of("errors.csv"))
-      .orElseThrow().get("errors.csv"));
+      .get("errors.csv").getContentAsByteArray());
     try (Stream<Path> files = Files.list(
       sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString()).resolve("42"))) {
       assertEquals(1L, files.count());
@@ -156,10 +159,10 @@ class MigrationToolkitSharedFolderServiceTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"", "../errors.csv", "folder/../../errors.csv", "."})
-  void givenInvalidDiscardPathWhenSaveDiscardFilesThenRejectsPath(String fileName) {
+  void givenInvalidDiscardPathWhenSaveDiscardFilesThenRejectsPath(String fileName) throws IOException {
     MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
     MigrationFileExecution execution = discardExecution(MIGRATION_ID, 42L);
-    Map<String, byte[]> contents = Map.of(fileName, new byte[]{1});
+    Map<String, Path> contents = Map.of(fileName, contentFile(new byte[]{1}));
     List<String> fileNames = List.of(fileName);
 
     InvalidValueException failure = assertThrows(InvalidValueException.class,
@@ -174,7 +177,7 @@ class MigrationToolkitSharedFolderServiceTest {
     MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
     Files.createFile(sharedFolder.resolve("discards"));
     MigrationFileExecution execution = discardExecution(MIGRATION_ID, 42L);
-    Map<String, byte[]> contents = Map.of("errors.csv", new byte[]{1});
+    Map<String, Path> contents = Map.of("errors.csv", contentFile(new byte[]{1}));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
       () -> service.saveDiscardFiles(execution, contents));
@@ -188,7 +191,7 @@ class MigrationToolkitSharedFolderServiceTest {
     MigrationFileExecution execution = discardExecution(MIGRATION_ID, 42L);
     Path directory = sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString()).resolve("42");
     Path target = Files.createDirectories(directory.resolve("errors.csv"));
-    Map<String, byte[]> contents = Map.of("errors.csv", new byte[]{1});
+    Map<String, Path> contents = Map.of("errors.csv", contentFile(new byte[]{1}));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
       () -> service.saveDiscardFiles(execution, contents));
@@ -198,6 +201,73 @@ class MigrationToolkitSharedFolderServiceTest {
     try (Stream<Path> files = Files.list(directory)) {
       assertEquals(1L, files.count());
     }
+  }
+
+  @Test
+  void givenDirectoryAndStoredDiscardWhenFindDiscardFilesThenKeepsTheRegularFile() throws IOException {
+    MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
+    MigrationFileExecution execution = discardExecution(MIGRATION_ID, 42L);
+    service.saveDiscardFiles(execution, Map.of("errors.csv", contentFile(new byte[]{1})));
+    Files.createDirectory(sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString()).resolve("42")
+      .resolve("directory.csv"));
+
+    Map<String, Resource> stored = service.findDiscardFiles(execution, List.of("directory.csv", "errors.csv"));
+
+    assertEquals(1, stored.size());
+    assertTrue(stored.get("errors.csv").isFile());
+    assertArrayEquals(new byte[]{1}, stored.get("errors.csv").getContentAsByteArray());
+  }
+
+  @Test
+  void givenStoredDiscardWhenFindDiscardFilesThenReturnsLazyDiskResource() throws IOException {
+    MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
+    MigrationFileExecution execution = discardExecution(MIGRATION_ID, 42L);
+    service.saveDiscardFiles(execution, Map.of("errors.csv", contentFile(new byte[]{1})));
+
+    Resource stored = service.findDiscardFiles(execution, List.of("errors.csv")).get("errors.csv");
+    Files.write(stored.getFile().toPath(), new byte[]{2, 3});
+
+    assertTrue(stored.isFile());
+    assertArrayEquals(new byte[]{2, 3}, stored.getContentAsByteArray());
+  }
+
+  @Test
+  void givenDiscardFilesWhenSaveDiscardFilesThenReturnsPublishedFileResources() throws IOException {
+    MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
+    MigrationFileExecution execution = discardExecution(MIGRATION_ID, 42L);
+    Path source = contentFile(new byte[]{1, 2, 3});
+
+    Map<String, Resource> stored = service.saveDiscardFiles(execution, Map.of("nested/errors.csv", source));
+
+    assertEquals(1, stored.size());
+    Resource resource = stored.get("nested/errors.csv");
+    Path target = sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString()).resolve("42")
+      .resolve("nested").resolve("errors.csv");
+    assertTrue(resource.isFile());
+    assertEquals(target, resource.getFile().toPath());
+    Files.write(target, new byte[]{4, 5});
+    assertArrayEquals(new byte[]{4, 5}, resource.getContentAsByteArray());
+    assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(source));
+  }
+
+  @Test
+  void givenPopulatedStagingWhenDeleteDiscardStagingDirectoryThenRemovesOnlyStaging() throws IOException {
+    MigrationToolkitSharedFolderService service = new MigrationToolkitSharedFolderService(properties(sharedFolder));
+    Path staging = service.createDiscardStagingDirectory();
+    Path nested = Files.createDirectories(staging.resolve("contents"));
+    Files.writeString(nested.resolve("errors.csv"), "discard");
+    Path otherFile = contentFile(new byte[]{1});
+
+    service.deleteDiscardStagingDirectory(staging);
+
+    assertFalse(Files.exists(staging));
+    assertTrue(Files.exists(otherFile));
+    assertTrue(Files.isDirectory(sharedFolder));
+  }
+
+  private Path contentFile(byte[] content) throws IOException {
+    Path source = Files.createTempFile(sharedFolder, "source-", ".csv");
+    return Files.write(source, content);
   }
 
   private MigrationFileExecution discardExecution(UUID migrationId, Long uploadId) {

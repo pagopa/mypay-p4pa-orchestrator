@@ -12,6 +12,20 @@ import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTran
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.web.client.ResourceAccessException;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -19,22 +33,6 @@ import java.time.Month;
 import java.time.temporal.TemporalAccessor;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.InOrder;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.web.client.ResourceAccessException;
 
 import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -304,26 +302,34 @@ class TransferOutcomeCollectorTest {
     verify(transferOutcomeServiceMock).markFailed(FILE_ID, failure.getCode(), failure.getMessage());
   }
 
-  @ParameterizedTest
-  @MethodSource("incompleteUploads")
-  void givenIncompleteUploadWhenCollectThenRecordsInvalidResponseBeforeFetchingDetails(Uploads upload) {
+  @Test
+  void givenNullUploadWhenCollectThenRecordsFailureBeforeFetchingDetails() {
     MigrationFileExecution pending = file(WAITING_PU);
-    String message = "PU returned a missing upload or status for upload 42";
-    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(upload);
-    expectFailure("TRANSFER_OUTCOME_INVALID_RESPONSE", message);
+    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(null);
     TransferOutcomeCollector collector = collector(1, NOW);
 
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> collector.collect(pending));
+    NullPointerException failure = assertThrows(NullPointerException.class, () -> collector.collect(pending));
 
-    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
-    assertEquals(message, failure.getMessage());
+    verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", failure.getMessage());
     verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(transferOutcomeServiceMock).markFailed(FILE_ID, failure.getCode(), message);
   }
 
-  static Stream<Arguments> incompleteUploads() {
-    return Stream.of(Arguments.of((Uploads) null), Arguments.of(new Uploads().uploadId(42L)));
+  @Test
+  void givenMissingUploadStatusWhenCollectThenRecordsPendingOutcomeAndTimesOut() {
+    MigrationFileExecution pending = file(WAITING_PU);
+    Uploads upload = new Uploads().uploadId(42L);
+    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(upload);
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, upload, List.of())).thenReturn(pending);
+    String message = "Timed out waiting for PU transfer outcome for upload 42";
+    expectFailure("TRANSFER_OUTCOME_ERROR", message);
+    TransferOutcomeCollector collector = collector(2, NOW, NOW.plus(Duration.ofHours(12)));
+
+    IllegalStateException failure = assertThrows(IllegalStateException.class, () -> collector.collect(pending));
+
+    assertEquals(message, failure.getMessage());
+    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, List.of());
+    verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", message);
+    verify(puMigrationServiceMock).getMigrationUpload(42L);
   }
 
   @Test

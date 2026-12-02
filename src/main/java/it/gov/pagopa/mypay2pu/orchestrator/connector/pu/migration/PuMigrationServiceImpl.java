@@ -14,6 +14,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.nio.file.Path;
 
 @Service
 public class PuMigrationServiceImpl implements PuMigrationService {
@@ -69,9 +70,9 @@ public class PuMigrationServiceImpl implements PuMigrationService {
   }
 
   @Override
-  public Resource getMigrationErrors(Long uploadId) {
-    return puMigrationFileClient.getMigrationErrors(
-      brokerIpaCode, uploadId, puAuthnService.getAccessToken()
+  public boolean downloadMigrationErrors(Long uploadId, Path target) {
+    return puMigrationFileClient.downloadMigrationErrors(
+      brokerIpaCode, uploadId, puAuthnService.getAccessToken(), target
     );
   }
 

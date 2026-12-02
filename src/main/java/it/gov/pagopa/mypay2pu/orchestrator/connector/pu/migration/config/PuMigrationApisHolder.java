@@ -15,6 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class PuMigrationApisHolder {
 
     private final MigrationFileApi migrationFileApi;
+    private final RestTemplate restTemplate;
 
     private final ThreadLocal<String> bearerTokenHolder = new ThreadLocal<>();
 
@@ -23,7 +24,7 @@ public class PuMigrationApisHolder {
             RestTemplateBuilder restTemplateBuilder,
             JsonMapper jsonMapper
     ) {
-        RestTemplate restTemplate = restTemplateBuilder.build();
+        this.restTemplate = restTemplateBuilder.build();
         ApiClient apiClient = new ApiClient(restTemplate);
         apiClient.setBasePath(clientConfig.getBaseUrl());
         apiClient.setBearerToken(bearerTokenHolder::get);
@@ -50,6 +51,10 @@ public class PuMigrationApisHolder {
     /** It will return a {@link MigrationFileApi} instrumented with the provided accessToken. Use null if auth is not required */
     public MigrationFileApi getMigrationFileApi(String accessToken){
         return getApi(accessToken, migrationFileApi);
+    }
+
+    public RestTemplate getRestTemplate() {
+        return restTemplate;
     }
 
     private <T extends BaseApi> T getApi(String accessToken, T api) {

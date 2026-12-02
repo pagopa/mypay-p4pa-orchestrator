@@ -11,21 +11,24 @@ import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDeta
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationFileExecutionDetailMapper;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class MigrationDiscardFileService {
 
   private final MigrationExecutionRepository migrationRepository;
@@ -40,23 +43,17 @@ public class MigrationDiscardFileService {
     List<MigrationFileExecutionDetail> details = detailRepository.findAllByMigrationFileExecutionId(file.getId())
       .stream().filter(this::hasDiscardFile).toList();
     if (!details.isEmpty()) {
-      retrieveDiscardContents(file, details);
+      resolveDiscardFiles(file, details);
     }
   }
 
   public List<DiscardFile> retrieveDiscardFiles(UUID migrationId) {
-    if (migrationId == null) {
-      throw new InvalidValueException("INVALID_MIGRATION_REQUEST", "Source migrationId is required");
-    }
     if (!migrationRepository.existsById(migrationId)) {
       throw new NotFoundException("MIGRATION_NOT_FOUND", "Migration does not exist: " + migrationId);
     }
     List<MigrationFileExecution> files =
       fileRepository.findAllByMigrationIdOrderByCreationDateAscIdAsc(migrationId);
     List<UUID> fileIds = files.stream().map(MigrationFileExecution::getId).toList();
-    if (fileIds.isEmpty()) {
-      throw noDiscardFiles(migrationId);
-    }
     Map<UUID, List<MigrationFileExecutionDetail>> detailsByFileId =
       detailRepository.findAllByMigrationFileExecutionIdIn(fileIds).stream()
         .collect(Collectors.groupingBy(MigrationFileExecutionDetail::getMigrationFileExecutionId));
@@ -68,21 +65,18 @@ public class MigrationDiscardFileService {
         result.addAll(retrieveDiscardFiles(file, discardDetails));
       }
     }
-    if (result.isEmpty()) {
-      throw noDiscardFiles(migrationId);
-    }
-    return List.copyOf(result);
+    return result;
   }
 
   private List<DiscardFile> retrieveDiscardFiles(
     MigrationFileExecution file, List<MigrationFileExecutionDetail> details
   ) {
-    Map<String, byte[]> contents = retrieveDiscardContents(file, details);
-    return details.stream().map(detail ->
+    Map<String, Resource> contents = resolveDiscardFiles(file, details);
+    return details.stream().filter(detail -> contents.containsKey(detail.getDiscardFileName())).map(detail ->
       detailMapper.toDiscardFile(detail, file.getFileType(), contents.get(detail.getDiscardFileName()))).toList();
   }
 
-  private Map<String, byte[]> retrieveDiscardContents(
+  private Map<String, Resource> resolveDiscardFiles(
     MigrationFileExecution file, List<MigrationFileExecutionDetail> details
   ) {
     if (file.getUploadId() == null || file.getUploadId() <= 0) {
@@ -90,36 +84,37 @@ public class MigrationDiscardFileService {
     }
     Set<String> names = new LinkedHashSet<>();
     for (MigrationFileExecutionDetail detail : details) {
-      if (!StringUtils.hasText(detail.getIpaCode())) {
-        throw invalidReference("Missing IPA code for discard detail " + detail.getId());
-      }
-      if (!names.add(detail.getDiscardFileName())) {
-        throw invalidReference("Ambiguous discard file name for upload " + file.getUploadId()
-          + ": " + detail.getDiscardFileName());
-      }
+      names.add(detail.getDiscardFileName());
     }
-    Optional<Map<String, byte[]>> stored = sharedFolderService.findDiscardFiles(file, List.copyOf(names));
-    if (stored.isPresent()) {
-      return stored.get();
+    Map<String, Resource> stored = sharedFolderService.findDiscardFiles(file, names);
+    if (stored.size() != names.size()) {
+      stored.putAll(downloadMissingDiscardFiles(file, names, stored.keySet()));
     }
-    Resource archive = puMigrationService.getMigrationErrors(file.getUploadId());
-    if (archive == null) {
-      throw new NotFoundException("MIGRATION_DISCARD_FILES_NOT_FOUND",
-        "PU returned no discard archive for upload " + file.getUploadId());
-    }
-    Map<String, byte[]> entries = zipFileService.readEntries(archive);
     for (MigrationFileExecutionDetail detail : details) {
-      if (!entries.containsKey(detail.getDiscardFileName())) {
-        throw new NotFoundException("MIGRATION_DISCARD_FILE_NOT_FOUND",
-          "Discard file %s for detail %s is missing from upload %s"
-            .formatted(detail.getDiscardFileName(), detail.getId(), file.getUploadId()));
+      if (!stored.containsKey(detail.getDiscardFileName())) {
+        log.warn("Discard file {} for detail {} is missing from upload {}",
+          detail.getDiscardFileName(), detail.getId(), file.getUploadId());
       }
     }
-    if (entries.size() != names.size()) {
-      throw invalidReference("PU returned unreferenced discard files for upload " + file.getUploadId());
+    return stored;
+  }
+
+  private Map<String, Resource> downloadMissingDiscardFiles(
+    MigrationFileExecution file, Set<String> names, Set<String> storedNames
+  ) {
+    Path staging = sharedFolderService.createDiscardStagingDirectory();
+    try {
+      Path archive = staging.resolve("discards.zip");
+      if (!puMigrationService.downloadMigrationErrors(file.getUploadId(), archive)) {
+        log.warn("PU returned no discard archive for upload {}", file.getUploadId());
+        return Map.of();
+      }
+      Map<String, Path> entries = zipFileService.extractEntries(new FileSystemResource(archive), staging.resolve("contents"));
+      entries.keySet().removeIf(name -> !names.contains(name) || storedNames.contains(name));
+      return sharedFolderService.saveDiscardFiles(file, entries);
+    } finally {
+      sharedFolderService.deleteDiscardStagingDirectory(staging);
     }
-    sharedFolderService.saveDiscardFiles(file, entries);
-    return entries;
   }
 
   private boolean hasDiscardFile(MigrationFileExecutionDetail detail) {
@@ -128,18 +123,13 @@ public class MigrationDiscardFileService {
     }
     if (detail.getNumTotalRows() != null && detail.getNumCorrectlyImportedRows() != null
       && detail.getNumTotalRows() > detail.getNumCorrectlyImportedRows()) {
-      throw invalidReference("Missing discard file name for detail " + detail.getId());
+      log.warn("Missing discard file name for detail {} with rejected rows", detail.getId());
     }
     return false;
   }
 
   private InvalidValueException invalidReference(String message) {
     return new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", message);
-  }
-
-  private NotFoundException noDiscardFiles(UUID migrationId) {
-    return new NotFoundException("MIGRATION_DISCARD_FILES_NOT_FOUND",
-      "No discard files are available for migration " + migrationId);
   }
 
 }

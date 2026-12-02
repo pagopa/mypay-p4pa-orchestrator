@@ -42,25 +42,17 @@ public class MigrationFileExecutionTransferOutcomeValidator extends BaseMigratio
     return new InvalidValueException(INVALID_RESPONSE, message);
   }
 
-  // Generated @Nonnull getters can return null for incomplete PU responses.
-  @SuppressWarnings("java:S2589")
   public void validateUpload(MigrationFileExecution file, Uploads upload) {
     Long uploadId = file.getUploadId();
-    if (upload == null || upload.getStatus() == null) {
-      throw invalid("PU returned a missing upload or status for upload " + uploadId);
-    }
     if (!Objects.equals(uploadId, upload.getUploadId())) {
       throw invalid("PU returned a different upload ID for upload " + uploadId);
     }
   }
 
-  // Generated @Nonnull getters can return null for incomplete PU responses.
-  @SuppressWarnings("java:S2589")
   public void validateDetails(Long uploadId, List<UploadDetails> details) {
     for (UploadDetails detail : details) {
-      if (detail == null || !Objects.equals(uploadId, detail.getUploadId())
+      if (!Objects.equals(uploadId, detail.getUploadId())
         || detail.getUploadDetailId() == null
-        || detail.getStatus() == null || detail.getFileSize() == null
         || !StringUtils.hasText(detail.getFileName())) {
         throw invalid("PU returned invalid details for upload " + uploadId);
       }

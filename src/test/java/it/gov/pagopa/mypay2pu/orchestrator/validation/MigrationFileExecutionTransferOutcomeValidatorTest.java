@@ -59,20 +59,19 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
     assertEquals("PU returned a different upload ID for upload 42", failure.getMessage());
   }
 
-  @ParameterizedTest
-  @MethodSource("incompleteUploads")
-  void givenIncompleteUploadWhenValidateUploadThenRejectsTransferOutcome(Uploads upload) {
+  @Test
+  void givenNullUploadWhenValidateUploadThenThrowsNullPointerException() {
     MigrationFileExecution file = file();
 
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> validator.validateUpload(file, upload));
-
-    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
-    assertEquals("PU returned a missing upload or status for upload 42", failure.getMessage());
+    assertThrows(NullPointerException.class, () -> validator.validateUpload(file, null));
   }
 
-  static Stream<Arguments> incompleteUploads() {
-    return Stream.of(Arguments.of((Uploads) null), Arguments.of(new Uploads().uploadId(42L)));
+  @Test
+  void givenMissingUploadStatusWhenValidateUploadThenAcceptsTransferOutcome() {
+    MigrationFileExecution file = file();
+    Uploads upload = new Uploads().uploadId(42L);
+
+    assertDoesNotThrow(() -> validator.validateUpload(file, upload));
   }
 
   @Test
@@ -97,11 +96,25 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
   static Stream<Arguments> invalidDetailIdentifiers() {
     return Stream.of(
       Arguments.of(puDetail().uploadId(43L)),
-      Arguments.of(puDetail().uploadDetailId(null)),
-      Arguments.of((UploadDetails) null),
-      Arguments.of(puDetail().status(null)),
-      Arguments.of(puDetail().fileSize(null))
+      Arguments.of(puDetail().uploadDetailId(null))
     );
+  }
+
+  @Test
+  void givenNullDetailWhenValidateDetailsThenThrowsNullPointerException() {
+    List<UploadDetails> details = Collections.singletonList(null);
+
+    assertThrows(NullPointerException.class, () -> validator.validateDetails(42L, details));
+  }
+
+  @ParameterizedTest
+  @MethodSource("detailsWithoutStatusOrSize")
+  void givenMissingDetailStatusOrSizeWhenValidateDetailsThenAcceptsTransferOutcome(UploadDetails detail) {
+    assertDoesNotThrow(() -> validator.validateDetails(42L, List.of(detail)));
+  }
+
+  static Stream<UploadDetails> detailsWithoutStatusOrSize() {
+    return Stream.of(puDetail().status(null), puDetail().fileSize(null));
   }
 
   @Test

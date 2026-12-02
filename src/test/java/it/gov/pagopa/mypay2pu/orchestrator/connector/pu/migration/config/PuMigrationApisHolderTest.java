@@ -55,7 +55,8 @@ class PuMigrationApisHolderTest extends BaseApiHolderTest {
         Mockito.verifyNoMoreInteractions(
                 restTemplateBuilderMock,
                 restTemplateMock,
-                jsonMapperMock
+                jsonMapperMock,
+                voidMock
         );
     }
 
