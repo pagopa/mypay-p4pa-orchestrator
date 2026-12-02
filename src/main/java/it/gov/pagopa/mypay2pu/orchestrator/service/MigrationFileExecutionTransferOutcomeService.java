@@ -1,5 +1,6 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service;
 
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
@@ -63,7 +64,8 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     validator.validateDetails(file.getUploadId(), snapshot);
     List<MigrationFileExecutionDetail> existing = detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId);
     boolean isCompleted = validator.isCompleted(file);
-    Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail = correlateDetails(snapshot, existing);
+    Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail =
+      correlateDetails(snapshot, existing, file.getFileType());
     boolean missingExisting = snapshot.size() != existing.size();
     Set<String> observedFileNames = uploadDetailId2MigrationFileDetail.values().stream()
       .map(MigrationFileExecutionDetail::getFileName).collect(Collectors.toSet());
@@ -128,33 +130,26 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
 
   private Map<Long, MigrationFileExecutionDetail> correlateDetails(
     List<UploadDetails> snapshot,
-    List<MigrationFileExecutionDetail> existing
+    List<MigrationFileExecutionDetail> existing,
+    MigrationFileType fileType
   ) {
     Map<String, MigrationFileExecutionDetail> fileName2MigrationFileDetail = existing.stream()
-      .collect(Collectors.toMap(detail -> normalizeFileName(detail.getFileName()), Function.identity(),
-        (first, second) -> {
-          throw new InvalidValueException("TRANSFER_OUTCOME_INVALID_RESPONSE",
-            "Ambiguous exported file names: " + first.getFileName() + " and " + second.getFileName());
-        }));
-    Map<Long, MigrationFileExecutionDetail> correlated = snapshot.stream()
-      .collect(Collectors.toMap(UploadDetails::getUploadDetailId, detail -> {
-        MigrationFileExecutionDetail original = fileName2MigrationFileDetail.get(normalizeFileName(detail.getFileName()));
-        if (original == null) {
-          throw new InvalidValueException("TRANSFER_OUTCOME_INVALID_RESPONSE",
-            "PU returned a file not present in the export: " + detail.getFileName());
-        }
-        return original;
-      }));
-    if (correlated.values().stream().map(MigrationFileExecutionDetail::getFileName).distinct().count()
-      != correlated.size()) {
-      throw new InvalidValueException("TRANSFER_OUTCOME_INVALID_RESPONSE",
-        "PU returned multiple details matching the same exported file");
-    }
-    return correlated;
+      .collect(Collectors.toMap(detail -> normalizeDetailFileName(detail.getFileName(), fileType), Function.identity()));
+    return snapshot.stream().collect(Collectors.toMap(UploadDetails::getUploadDetailId, detail -> {
+      MigrationFileExecutionDetail original = fileName2MigrationFileDetail.get(detail.getFileName());
+      if (original == null) {
+        throw new InvalidValueException("TRANSFER_OUTCOME_INVALID_RESPONSE",
+          "PU returned a file not present in the export: " + detail.getFileName());
+      }
+      return original;
+    }));
   }
 
-  private String normalizeFileName(String fileName) {
-    return fileName.replace("-migration-", "-");
+  private String normalizeDetailFileName(String fileName, MigrationFileType fileType) {
+    if (fileType == MigrationFileType.DEBT_POSITIONS) {
+      return fileName.replaceFirst("-\\d+_\\d+\\.csv$", "-migration-2_0.csv");
+    }
+    return fileName;
   }
 
   private void failWaitingDetails(List<MigrationFileExecutionDetail> details) {
