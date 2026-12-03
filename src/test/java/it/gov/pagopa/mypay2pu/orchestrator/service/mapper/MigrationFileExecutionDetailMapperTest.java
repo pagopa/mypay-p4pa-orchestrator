@@ -22,6 +22,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ByteArrayResource;
 
 import static it.gov.pagopa.mypay2pu.orchestrator.utils.TestUtils.checkNotNullFields;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,7 +43,7 @@ class MigrationFileExecutionDetailMapperTest {
       .id(detailId).ipaCode("IPA_TEST_2").discardFileName("IPA_TEST_2-organizations.errors.csv").build();
     byte[] content = "logicalKey;error\nkey-1;Invalid row\n".getBytes(StandardCharsets.UTF_8);
 
-    DiscardFile result = mapper.toDiscardFile(detail, MigrationFileType.ORGANIZATIONS, content);
+    DiscardFile result = mapper.toDiscardFile(detail, MigrationFileType.ORGANIZATIONS, new ByteArrayResource(content));
 
     checkNotNullFields(result);
     assertEquals(detailId, result.sourceDetailId());

@@ -6,22 +6,25 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidFileException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 
 @Service
+@Slf4j
 public class MigrationToolkitSharedFolderService {
 
   private final Path extractorOutputPath;
@@ -71,35 +74,45 @@ public class MigrationToolkitSharedFolderService {
     return new FileSystemResource(resolveArchive(fileExecution, archives.getFirst()));
   }
 
-  public Optional<Map<String, byte[]>> findDiscardFiles(MigrationFileExecution fileExecution, List<String> fileNames) {
-    Map<String, Path> paths = new LinkedHashMap<>();
+  public Map<String, Resource> findDiscardFiles(MigrationFileExecution fileExecution, Collection<String> fileNames) {
+    Map<String, Resource> contents = new LinkedHashMap<>();
     for (String fileName : fileNames) {
-      paths.put(fileName, resolveDiscardFile(fileExecution, fileName));
-    }
-    if (paths.values().stream().anyMatch(path -> !Files.isRegularFile(path))) {
-      return Optional.empty();
-    }
-    Map<String, byte[]> contents = new LinkedHashMap<>();
-    try {
-      for (Map.Entry<String, Path> entry : paths.entrySet()) {
-        contents.put(entry.getKey(), Files.readAllBytes(entry.getValue()));
+      Path path = resolveDiscardFile(fileExecution, fileName);
+      if (Files.isRegularFile(path)) {
+        contents.put(fileName, new FileSystemResource(path));
       }
-    } catch (IOException failure) {
-      throw new InvalidFileException("Error while reading stored discard files for upload "
-        + fileExecution.getUploadId(), failure);
     }
-    return Optional.of(contents);
+    return contents;
   }
 
-  public void saveDiscardFiles(MigrationFileExecution fileExecution, Map<String, byte[]> contents) {
-    for (Map.Entry<String, byte[]> entry : contents.entrySet()) {
+  public Path createDiscardStagingDirectory() {
+    try {
+      return Files.createTempDirectory(extractorOutputPath, "discard-");
+    } catch (IOException failure) {
+      throw new InvalidFileException("Error while creating discard staging directory", failure);
+    }
+  }
+
+  public void deleteDiscardStagingDirectory(Path staging) {
+    try {
+      FileSystemUtils.deleteRecursively(staging);
+    } catch (IOException failure) {
+      log.error("Cannot remove discard staging directory {}", staging, failure);
+    }
+  }
+
+  public Map<String, Resource> saveDiscardFiles(MigrationFileExecution fileExecution, Map<String, Path> contents) {
+    Map<String, Resource> stored = new LinkedHashMap<>();
+    for (Map.Entry<String, Path> entry : contents.entrySet()) {
       Path target = resolveDiscardFile(fileExecution, entry.getKey());
       try {
         writeDiscardFile(target, entry.getValue());
       } catch (IOException failure) {
         throw new InvalidFileException("Error while saving discard file " + target, failure);
       }
+      stored.put(entry.getKey(), new FileSystemResource(target));
     }
+    return stored;
   }
 
   private Path resolveDiscardFile(MigrationFileExecution fileExecution, String fileName) {
@@ -116,11 +129,11 @@ public class MigrationToolkitSharedFolderService {
     return target;
   }
 
-  private void writeDiscardFile(Path target, byte[] content) throws IOException {
+  private void writeDiscardFile(Path target, Path content) throws IOException {
     Files.createDirectories(target.getParent());
     Path temporaryFile = Files.createTempFile(target.getParent(), "discard-", ".tmp");
     try {
-      Files.write(temporaryFile, content);
+      Files.copy(content, temporaryFile, StandardCopyOption.REPLACE_EXISTING);
       Files.move(temporaryFile, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException failure) {
       try {

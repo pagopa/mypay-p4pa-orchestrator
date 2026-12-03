@@ -10,7 +10,7 @@ import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -24,10 +24,10 @@ import java.util.UUID;
 public class MigrationFileExecutionDetailMapper {
 
   public DiscardFile toDiscardFile(
-    MigrationFileExecutionDetail detail, MigrationFileType fileType, byte[] content
+    MigrationFileExecutionDetail detail, MigrationFileType fileType, Resource content
   ) {
     return new DiscardFile(detail.getId(), detail.getIpaCode(), fileType, detail.getDiscardFileName(),
-      new ByteArrayResource(content));
+      content);
   }
 
   public List<MigrationFileExecutionDetail> toMigrationFileExecutionDetails(

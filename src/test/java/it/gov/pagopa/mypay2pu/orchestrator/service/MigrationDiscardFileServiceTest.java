@@ -22,6 +22,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -43,6 +44,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.AbstractResource;
 import org.springframework.core.io.Resource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.web.client.ResourceAccessException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -85,7 +87,7 @@ class MigrationDiscardFileServiceTest {
     MigrationFileExecutionDetail detail = detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME);
     givenSource(List.of(file), List.of(detail));
     when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(detail));
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(DISCARD_NAME, CONTENT));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
 
     service.downloadDiscardFiles(file);
     List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
@@ -96,7 +98,7 @@ class MigrationDiscardFileServiceTest {
     assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
     verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
@@ -104,13 +106,13 @@ class MigrationDiscardFileServiceTest {
     MigrationFileExecution file = file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L);
     when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID))
       .thenReturn(List.of(detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME)));
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(DISCARD_NAME, CONTENT));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
 
     service.downloadDiscardFiles(file);
     service(new ZipFileService(10, 4096, 100)).downloadDiscardFiles(file);
 
     verify(detailRepositoryMock, times(2)).findAllByMigrationFileExecutionId(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
@@ -126,23 +128,22 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
-  void givenPartialStoredFilesWhenRetrieveDiscardFilesThenDownloadsCompleteSet() throws IOException {
+  void givenPartialStoredFilesWhenRetrieveDiscardFilesThenPreservesCachedFilesAndStoresMissingFiles() throws IOException {
     givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)),
       List.of(detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME),
         detail(SECOND_DETAIL_ID, FILE_ID, "ipa2", "second.errors.csv")));
     Path directory = Files.createDirectories(sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString()).resolve("42"));
     Files.writeString(directory.resolve(DISCARD_NAME), "old content", StandardCharsets.UTF_8);
-    when(puMigrationServiceMock.getMigrationErrors(42L))
-      .thenReturn(archive(DISCARD_NAME, CONTENT, "second.errors.csv", "second content"));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT, "second.errors.csv", "second content"));
 
     List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
 
     assertEquals(2, result.size());
-    assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
+    assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, "old content");
     assertDiscard(result.getLast(), SECOND_DETAIL_ID, "ipa2", MigrationFileType.ORGANIZATIONS,
       "second.errors.csv", "second content");
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
@@ -151,8 +152,7 @@ class MigrationDiscardFileServiceTest {
     MigrationFileExecutionDetail first = detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME);
     MigrationFileExecutionDetail second = detail(SECOND_DETAIL_ID, FILE_ID, "ipa2", "second.errors.csv");
     givenSource(List.of(file), List.of(first, second));
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(
-      archive(DISCARD_NAME, CONTENT, "second.errors.csv", "second content"));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT, "second.errors.csv", "second content"));
 
     List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
 
@@ -166,7 +166,7 @@ class MigrationDiscardFileServiceTest {
     assertEquals(2L, first.getNumTotalRows());
     assertEquals(1L, first.getNumCorrectlyImportedRows());
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @ParameterizedTest
@@ -178,8 +178,8 @@ class MigrationDiscardFileServiceTest {
         file(SECOND_FILE_ID, fileType, 43L)),
       List.of(detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME),
         detail(SECOND_DETAIL_ID, SECOND_FILE_ID, "ipa2", DISCARD_NAME)));
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(DISCARD_NAME, CONTENT));
-    when(puMigrationServiceMock.getMigrationErrors(43L)).thenReturn(archive(DISCARD_NAME, "second content"));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
+    givenArchive(43L, archive(DISCARD_NAME, "second content"));
 
     List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
 
@@ -187,8 +187,8 @@ class MigrationDiscardFileServiceTest {
     assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
     assertDiscard(result.getLast(), SECOND_DETAIL_ID, "ipa2", fileType, DISCARD_NAME, "second content");
     verifySourceLookups(FILE_ID, SECOND_FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
-    verify(puMigrationServiceMock).getMigrationErrors(43L);
+    verifyDownload(42L);
+    verifyDownload(43L);
   }
 
   @ParameterizedTest
@@ -201,22 +201,23 @@ class MigrationDiscardFileServiceTest {
     detail.setNumTotalRows(null);
     detail.setNumCorrectlyImportedRows(null);
     givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)), List.of(detail));
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(DISCARD_NAME, CONTENT));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
 
     List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
 
     assertEquals(1, result.size());
     assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
-  void givenMissingMigrationIdWhenRetrieveDiscardFilesThenRejectsBeforeLookup() {
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
+  void givenMissingMigrationIdWhenRetrieveDiscardFilesThenReportsMigrationNotFoundAfterLookup() {
+    NotFoundException failure = assertThrows(NotFoundException.class,
       () -> service.retrieveDiscardFiles(null));
 
-    assertEquals("INVALID_MIGRATION_REQUEST", failure.getCode());
+    assertEquals("MIGRATION_NOT_FOUND", failure.getCode());
+    verify(migrationRepositoryMock).existsById(null);
   }
 
   @Test
@@ -234,20 +235,17 @@ class MigrationDiscardFileServiceTest {
     when(migrationRepositoryMock.existsById(MIGRATION_ID)).thenReturn(true);
     when(fileRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(MIGRATION_ID)).thenReturn(List.of());
 
-    NotFoundException failure = assertThrows(NotFoundException.class, () -> service.retrieveDiscardFiles(MIGRATION_ID));
-
-    assertEquals("MIGRATION_DISCARD_FILES_NOT_FOUND", failure.getCode());
+    assertTrue(service.retrieveDiscardFiles(MIGRATION_ID).isEmpty());
     verify(migrationRepositoryMock).existsById(MIGRATION_ID);
     verify(fileRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(MIGRATION_ID);
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionIdIn(List.of());
   }
 
   @Test
   void givenMigrationWithoutDetailsWhenRetrieveDiscardFilesThenReportsNoDiscards() {
     givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)), List.of());
 
-    NotFoundException failure = assertThrows(NotFoundException.class, () -> service.retrieveDiscardFiles(MIGRATION_ID));
-
-    assertEquals("MIGRATION_DISCARD_FILES_NOT_FOUND", failure.getCode());
+    assertTrue(service.retrieveDiscardFiles(MIGRATION_ID).isEmpty());
     verifySourceLookups(FILE_ID);
   }
 
@@ -259,40 +257,36 @@ class MigrationDiscardFileServiceTest {
     detail.setNumCorrectlyImportedRows(detail.getNumTotalRows());
     givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)), List.of(detail));
 
-    NotFoundException failure = assertThrows(NotFoundException.class, () -> service.retrieveDiscardFiles(MIGRATION_ID));
-
-    assertEquals("MIGRATION_DISCARD_FILES_NOT_FOUND", failure.getCode());
+    assertTrue(service.retrieveDiscardFiles(MIGRATION_ID).isEmpty());
     verifySourceLookups(FILE_ID);
   }
 
   @ParameterizedTest
   @NullAndEmptySource
   @ValueSource(strings = {" "})
-  void givenRejectedRowsWithoutDiscardNameWhenRetrieveDiscardFilesThenRejectsReference(String discardName) {
+  void givenRejectedRowsWithoutDiscardNameWhenRetrieveDiscardFilesThenReturnsEmptyList(String discardName) {
     givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)),
       List.of(detail(DETAIL_ID, FILE_ID, "ipa1", discardName)));
 
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> service.retrieveDiscardFiles(MIGRATION_ID));
-
-    assertEquals("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", failure.getCode());
-    assertTrue(failure.getMessage().contains(DETAIL_ID.toString()));
+    assertTrue(service.retrieveDiscardFiles(MIGRATION_ID).isEmpty());
     verifySourceLookups(FILE_ID);
   }
 
   @ParameterizedTest
   @NullAndEmptySource
   @ValueSource(strings = {" "})
-  void givenMissingIpaWhenRetrieveDiscardFilesThenRejectsBeforeDownloading(String ipaCode) {
+  void givenMissingIpaWhenRetrieveDiscardFilesThenDownloadsDiscardsWithoutChangingIpa(String ipaCode) throws IOException {
     givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)),
       List.of(detail(DETAIL_ID, FILE_ID, ipaCode, DISCARD_NAME)));
 
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> service.retrieveDiscardFiles(MIGRATION_ID));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
 
-    assertEquals("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", failure.getCode());
-    assertTrue(failure.getMessage().contains("Missing IPA"));
+    List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
+
+    assertEquals(1, result.size());
+    assertEquals(ipaCode, result.getFirst().ipaCode());
     verifySourceLookups(FILE_ID);
+    verifyDownload(42L);
   }
 
   @ParameterizedTest
@@ -310,67 +304,60 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
-  void givenAmbiguousDiscardNamesWhenRetrieveDiscardFilesThenRejectsBeforeDownloading() {
+  void givenDuplicateDiscardNamesWhenRetrieveDiscardFilesThenDownloadsOnceAndPreservesDetailAssociations() throws IOException {
     givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)),
       List.of(detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME),
         detail(SECOND_DETAIL_ID, FILE_ID, "ipa2", DISCARD_NAME)));
 
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> service.retrieveDiscardFiles(MIGRATION_ID));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
 
-    assertEquals("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", failure.getCode());
-    assertTrue(failure.getMessage().contains("Ambiguous"));
+    List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
+
+    assertEquals(2, result.size());
+    assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
+    assertDiscard(result.getLast(), SECOND_DETAIL_ID, "ipa2", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
     verifySourceLookups(FILE_ID);
+    verifyDownload(42L);
   }
 
   @Test
-  void givenNoContentFromPuWhenRetrieveDiscardFilesThenReportsMissingArchive() {
+  void givenNoContentFromPuWhenRetrieveDiscardFilesThenReturnsEmptyList() {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(null);
+    givenArchive(42L, null);
 
-    NotFoundException failure = assertThrows(NotFoundException.class, () -> service.retrieveDiscardFiles(MIGRATION_ID));
-
-    assertEquals("MIGRATION_DISCARD_FILES_NOT_FOUND", failure.getCode());
+    assertTrue(service.retrieveDiscardFiles(MIGRATION_ID).isEmpty());
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
-  void givenArchiveWithoutExpectedFileWhenRetrieveDiscardFilesThenFailsWithoutPartialResult() throws IOException {
+  void givenArchiveWithoutExpectedFileWhenRetrieveDiscardFilesThenReturnsEmptyList() throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("another.errors.csv", CONTENT));
+    givenArchive(42L, archive("another.errors.csv", CONTENT));
 
-    NotFoundException failure = assertThrows(NotFoundException.class, () -> service.retrieveDiscardFiles(MIGRATION_ID));
-
-    assertEquals("MIGRATION_DISCARD_FILE_NOT_FOUND", failure.getCode());
-    assertTrue(failure.getMessage().contains(DISCARD_NAME));
-    assertTrue(failure.getMessage().contains(DETAIL_ID.toString()));
+    assertTrue(service.retrieveDiscardFiles(MIGRATION_ID).isEmpty());
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
-  void givenUnreferencedDiscardFileWhenRetrieveDiscardFilesThenFailsInsteadOfIgnoringIt() throws IOException {
+  void givenUnreferencedDiscardFileWhenRetrieveDiscardFilesThenIgnoresItAndReturnsReferencedFiles() throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L))
-      .thenReturn(archive(DISCARD_NAME, CONTENT, "unknown.errors.csv", CONTENT));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT, "unknown.errors.csv", CONTENT));
 
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> service.retrieveDiscardFiles(MIGRATION_ID));
+    List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
 
-    assertEquals("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", failure.getCode());
-    assertTrue(failure.getMessage().contains("unreferenced"));
-    assertFalse(Files.exists(sharedFolder.resolve("discards")));
+    assertEquals(1, result.size());
+    assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"", "not a ZIP"})
   void givenInvalidArchiveWhenRetrieveDiscardFilesThenReportsInvalidFile(String content) {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L))
-      .thenReturn(new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)));
+    givenArchive(42L, new ByteArrayResource(content.getBytes(StandardCharsets.UTF_8)));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
       () -> service.retrieveDiscardFiles(MIGRATION_ID));
@@ -378,7 +365,7 @@ class MigrationDiscardFileServiceTest {
     assertEquals("INVALID_FILE", failure.getCode());
     assertFalse(Files.exists(sharedFolder.resolve("discards")));
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @ParameterizedTest
@@ -387,7 +374,7 @@ class MigrationDiscardFileServiceTest {
     int maxEntries, long maxSize, double maxRatio, String message
   ) throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(DISCARD_NAME, CONTENT));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
     MigrationDiscardFileService limitedService = service(new ZipFileService(maxEntries, maxSize, maxRatio));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
@@ -395,13 +382,13 @@ class MigrationDiscardFileServiceTest {
 
     assertTrue(failure.getMessage().contains(message));
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
   void givenArchiveExactlyAtLimitsWhenRetrieveDiscardFilesThenAcceptsArchive() throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(DISCARD_NAME, CONTENT));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
     MigrationDiscardFileService limitedService =
       service(new ZipFileService(1, CONTENT.getBytes(StandardCharsets.UTF_8).length, 100));
 
@@ -410,18 +397,18 @@ class MigrationDiscardFileServiceTest {
     assertEquals(1, result.size());
     assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
   void givenUnsafeEntryWhenRetrieveDiscardFilesThenRejectsArchive() throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("../errors.csv", CONTENT));
+    givenArchive(42L, archive("../errors.csv", CONTENT));
 
     assertThrows(InvalidFileException.class, () -> service.retrieveDiscardFiles(MIGRATION_ID));
 
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
@@ -431,20 +418,20 @@ class MigrationDiscardFileServiceTest {
     // ZipOutputStream rejects duplicate names; replace an equal-length name after creating the archive.
     byte[] duplicateNames = new String(distinctNames.getContentAsByteArray(), StandardCharsets.ISO_8859_1)
       .replace("b.csv", "a.csv").getBytes(StandardCharsets.ISO_8859_1);
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(new ByteArrayResource(duplicateNames));
+    givenArchive(42L, new ByteArrayResource(duplicateNames));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
       () -> service.retrieveDiscardFiles(MIGRATION_ID));
 
     assertEquals("Duplicate ZIP entry: a.csv", failure.getMessage());
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
   void givenDirectoryWithDataExceedingLimitWhenRetrieveDiscardFilesThenRejectsArchive() throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("folder/", CONTENT));
+    givenArchive(42L, archive("folder/", CONTENT));
     MigrationDiscardFileService limitedService = service(new ZipFileService(10, 1, 100));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
@@ -452,60 +439,58 @@ class MigrationDiscardFileServiceTest {
 
     assertTrue(failure.getMessage().contains("uncompressed size"));
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
   void givenDirectoriesAndDiscardFilesWhenRetrieveDiscardFilesThenReturnsOnlyDiscardFiles() throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive(
-      "folder/", "", DISCARD_NAME, CONTENT));
+    givenArchive(42L, archive("folder/", "", DISCARD_NAME, CONTENT));
 
     List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
 
     assertEquals(1, result.size());
     assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
   void givenOnlyDirectoriesWhenRetrieveDiscardFilesThenReportsNoFiles() throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L))
-      .thenReturn(archive("folder/", ""));
+    givenArchive(42L, archive("folder/", ""));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
       () -> service.retrieveDiscardFiles(MIGRATION_ID));
 
     assertEquals("ZIP archive does not contain any files", failure.getMessage());
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
   void givenEmptyEntryNameWhenRetrieveDiscardFilesThenRejectsArchive() throws IOException {
     givenDiscardSource();
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("", CONTENT));
+    givenArchive(42L, archive("", CONTENT));
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
       () -> service.retrieveDiscardFiles(MIGRATION_ID));
 
     assertEquals("ZIP entry name must not be empty", failure.getMessage());
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
   void givenDownloadFailureWhenRetrieveDiscardFilesThenPropagatesOriginalFailure() {
     givenDiscardSource();
     ResourceAccessException cause = new ResourceAccessException("PU unavailable");
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenThrow(cause);
+    when(puMigrationServiceMock.downloadMigrationErrors(eq(42L), argThat(this::isArchiveTarget))).thenThrow(cause);
 
     assertSame(cause, assertThrows(ResourceAccessException.class, () -> service.retrieveDiscardFiles(MIGRATION_ID)));
 
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   @Test
@@ -523,14 +508,14 @@ class MigrationDiscardFileServiceTest {
         throw cause;
       }
     };
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(unreadable);
+    givenArchive(42L, unreadable);
 
     InvalidFileException failure = assertThrows(InvalidFileException.class,
       () -> service.retrieveDiscardFiles(MIGRATION_ID));
 
     assertSame(cause, failure.getCause());
     verifySourceLookups(FILE_ID);
-    verify(puMigrationServiceMock).getMigrationErrors(42L);
+    verifyDownload(42L);
   }
 
   private MigrationDiscardFileService service(ZipFileService zipFileService) {
@@ -538,6 +523,87 @@ class MigrationDiscardFileServiceTest {
       puMigrationServiceMock, zipFileService, new MigrationFileExecutionDetailMapper(),
       new MigrationToolkitSharedFolderService(
         new MigrationTransferProperties(new MigrationTransferProperties.Storage(sharedFolder.toString()))));
+  }
+
+  private void givenArchive(Long uploadId, Resource archive) {
+    when(puMigrationServiceMock.downloadMigrationErrors(eq(uploadId), argThat(this::isArchiveTarget)))
+      .thenAnswer(invocation -> {
+        if (archive == null) {
+          return false;
+        }
+        Path target = invocation.getArgument(1);
+        try (InputStream input = archive.getInputStream()) {
+          Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException failure) {
+          throw new InvalidFileException("Cannot download discard archive", failure);
+        }
+        return true;
+      });
+  }
+
+  @Test
+  void givenPartiallyMissingArchiveWhenRetrieveDiscardFilesThenReturnsAvailableFileAndRemovesStaging()
+    throws IOException {
+    givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)),
+      List.of(detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME),
+        detail(SECOND_DETAIL_ID, FILE_ID, "ipa2", "missing.csv")));
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT));
+
+    List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
+
+    assertEquals(1, result.size());
+    assertInstanceOf(FileSystemResource.class, result.getFirst().content());
+    assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
+    assertNoStagingDirectories();
+    verifySourceLookups(FILE_ID);
+    verifyDownload(42L);
+  }
+
+  @Test
+  void givenPartialCacheAndAbsentArchiveWhenRetrieveDiscardFilesThenPreservesAvailableContent() throws IOException {
+    givenSource(List.of(file(FILE_ID, MigrationFileType.ORGANIZATIONS, 42L)),
+      List.of(detail(DETAIL_ID, FILE_ID, "ipa1", DISCARD_NAME),
+        detail(SECOND_DETAIL_ID, FILE_ID, "ipa2", "missing.csv")));
+    Path directory = Files.createDirectories(sharedFolder.resolve("discards").resolve(MIGRATION_ID.toString()).resolve("42"));
+    Files.writeString(directory.resolve(DISCARD_NAME), CONTENT, StandardCharsets.UTF_8);
+    givenArchive(42L, null);
+
+    List<DiscardFile> result = service.retrieveDiscardFiles(MIGRATION_ID);
+
+    assertEquals(1, result.size());
+    assertDiscard(result.getFirst(), DETAIL_ID, "ipa1", MigrationFileType.ORGANIZATIONS, DISCARD_NAME, CONTENT);
+    assertNoStagingDirectories();
+    verifySourceLookups(FILE_ID);
+    verifyDownload(42L);
+  }
+
+  @Test
+  void givenLateInvalidEntryWhenRetrieveDiscardFilesThenCleansStagingWithoutPublishingPartialArchive()
+    throws IOException {
+    givenDiscardSource();
+    givenArchive(42L, archive(DISCARD_NAME, CONTENT, "../unsafe.csv", CONTENT));
+
+    assertThrows(InvalidFileException.class, () -> service.retrieveDiscardFiles(MIGRATION_ID));
+
+    assertFalse(Files.exists(sharedFolder.resolve("discards")));
+    assertNoStagingDirectories();
+    verifySourceLookups(FILE_ID);
+    verifyDownload(42L);
+  }
+
+  private void assertNoStagingDirectories() throws IOException {
+    try (Stream<Path> paths = Files.list(sharedFolder)) {
+      assertTrue(paths.noneMatch(path -> path.getFileName().toString().startsWith("discard-")));
+    }
+  }
+
+  private boolean isArchiveTarget(Path target) {
+    return target != null && target.startsWith(sharedFolder)
+      && target.getFileName().toString().equals("discards.zip");
+  }
+
+  private void verifyDownload(Long uploadId) {
+    verify(puMigrationServiceMock).downloadMigrationErrors(eq(uploadId), argThat(this::isArchiveTarget));
   }
 
   private void givenDiscardSource() {

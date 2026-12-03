@@ -6,7 +6,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -46,8 +45,8 @@ public class ZipFileService {
 		this.maxCompressionRatio = maxCompressionRatio;
 	}
 
-	public Map<String, byte[]> readEntries(Resource archive) {
-		Map<String, byte[]> entries = new LinkedHashMap<>();
+	public Map<String, Path> extractEntries(Resource archive, Path target) {
+		Map<String, Path> entries = new LinkedHashMap<>();
 		try (ZipInputStream zis = new ZipInputStream(archive.getInputStream())) {
 			long totalUncompressedSize = 0;
 			int entryCount = 0;
@@ -57,16 +56,17 @@ public class ZipFileService {
 				if (entry.getName().isEmpty()) {
 					throw new InvalidFileException("ZIP entry name must not be empty");
 				}
-				checkFileName(entry);
 				if (entries.containsKey(entry.getName())) {
 					throw new InvalidFileException("Duplicate ZIP entry: " + entry.getName());
 				}
-				ByteArrayOutputStream content = new ByteArrayOutputStream();
-				totalUncompressedSize = copyEntry(zis, entry, content, totalUncompressedSize);
+				Path targetPath = validateAndPrepareTargetPath(entry, target);
+				long previousSize = totalUncompressedSize;
+				totalUncompressedSize = extractEntry(zis, entry, targetPath, totalUncompressedSize,
+					StandardOpenOption.CREATE_NEW);
 				// Entries with data descriptors expose their compressed size only after EOF.
-				validateCompressionRatio(entry, content.size());
+				validateCompressionRatio(entry, totalUncompressedSize - previousSize);
 				if (!entry.isDirectory()) {
-					entries.put(entry.getName(), content.toByteArray());
+					entries.put(entry.getName(), targetPath);
 				}
 				zis.closeEntry();
 			}
@@ -124,11 +124,8 @@ public class ZipFileService {
 				if(zipEntry.isDirectory()){
 					Files.createDirectories(targetPath);
 				} else {
-					Files.createDirectories(targetPath.getParent());
-
-					try (OutputStream out = Files.newOutputStream(targetPath, StandardOpenOption.CREATE)) {
-						totalUncompressedSize = copyEntry(zis, zipEntry, out, totalUncompressedSize);
-					}
+					totalUncompressedSize = extractEntry(zis, zipEntry, targetPath, totalUncompressedSize,
+						StandardOpenOption.CREATE);
 					extractedPaths.add(targetPath);
 				}
 				zis.closeEntry();
@@ -137,6 +134,14 @@ public class ZipFileService {
 			throw new InvalidFileException("Error while unzipping file: " + source, e);
 		}
 		return extractedPaths;
+	}
+
+	private long extractEntry(ZipInputStream input, ZipEntry entry, Path target, long totalUncompressedSize,
+		StandardOpenOption creationOption) throws IOException {
+		try (OutputStream output = entry.isDirectory() ? OutputStream.nullOutputStream()
+			: Files.newOutputStream(target, creationOption)) {
+			return copyEntry(input, entry, output, totalUncompressedSize);
+		}
 	}
 
 	private long copyEntry(ZipInputStream input, ZipEntry entry, OutputStream output, long totalUncompressedSize)
