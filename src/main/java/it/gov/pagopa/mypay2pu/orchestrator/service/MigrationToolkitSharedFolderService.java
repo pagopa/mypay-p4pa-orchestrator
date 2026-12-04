@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -42,7 +43,7 @@ public class MigrationToolkitSharedFolderService {
       );
     }
 
-    List<String> archives = List.of(filePath.split(",")).stream()
+    List<String> archives = Arrays.stream(filePath.split(","))
       .map(String::trim)
       .filter(name -> !name.isEmpty())
       .filter(name -> !name.toLowerCase(Locale.ROOT).endsWith(".errors.zip"))
