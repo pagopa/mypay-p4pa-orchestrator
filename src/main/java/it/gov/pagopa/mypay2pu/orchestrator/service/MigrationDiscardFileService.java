@@ -35,6 +35,11 @@ public class MigrationDiscardFileService {
     this.puMigrationService = puMigrationService;
     this.zipFileService = zipFileService;
     this.tmpFolder = Path.of(foldersProperties.tmp()).toAbsolutePath().normalize();
+    try {
+      Files.createDirectories(tmpFolder);
+    } catch (IOException failure) {
+      throw new InvalidFileException("Cannot create temporary discard folder " + tmpFolder, failure);
+    }
     this.extractorOutputPath = Path.of(transferProperties.storage().extractorOutputPath())
       .toAbsolutePath()
       .normalize();
@@ -59,7 +64,6 @@ public class MigrationDiscardFileService {
 
     Path discardDirectory = extractionDirectory.resolve("discards");
     try {
-      Files.createDirectories(tmpFolder);
       Files.createDirectories(discardDirectory);
       Path archivePath = Files.createTempFile(tmpFolder, "discard-", ".zip");
       try {

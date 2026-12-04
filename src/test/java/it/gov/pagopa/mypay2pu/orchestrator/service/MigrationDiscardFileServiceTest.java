@@ -34,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -45,7 +44,7 @@ class MigrationDiscardFileServiceTest {
   private static final String EXTRACTION_ID = "extract-123";
   private static final String CONTENT = "logicalKey;error\nkey-1;Invalid row\n";
 
-  @Mock private PuMigrationService puMigrationService;
+  @Mock private PuMigrationService puMigrationServiceMock;
   @TempDir private Path testDirectory;
 
   private Path tmpFolder;
@@ -54,21 +53,21 @@ class MigrationDiscardFileServiceTest {
 
   @BeforeEach
   void setUp() throws IOException {
-    tmpFolder = Files.createDirectory(testDirectory.resolve("tmp"));
+    tmpFolder = testDirectory.resolve("tmp");
     extractorOutputPath = Files.createDirectory(testDirectory.resolve("extractor-output"));
-    service = new MigrationDiscardFileService(puMigrationService, new ZipFileService(10, 4096, 100),
+    service = new MigrationDiscardFileService(puMigrationServiceMock, new ZipFileService(10, 4096, 100),
       new FoldersProperties(tmpFolder.toString()),
       new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())));
   }
 
   @AfterEach
   void verifyMocks() {
-    verifyNoMoreInteractions(puMigrationService);
+    verifyNoMoreInteractions(puMigrationServiceMock);
   }
 
   @Test
   void givenArchiveWhenDownloadDiscardFilesThenUnzipsIntoExtractionDiscardsDirectory() throws IOException {
-    when(puMigrationService.getMigrationErrors(42L)).thenReturn(archive("errors.csv", CONTENT));
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", CONTENT));
 
     List<Path> result = service.downloadDiscardFiles(file(42L));
 
@@ -77,40 +76,36 @@ class MigrationDiscardFileServiceTest {
     assertEquals(CONTENT, Files.readString(discard, StandardCharsets.UTF_8));
     assertTrue(Files.isDirectory(discardDirectory()));
     assertTmpDirectoryIsEmpty();
-    verify(puMigrationService).getMigrationErrors(42L);
   }
 
   @Test
   void givenNoArchiveWhenDownloadDiscardFilesThenReturnsEmptyResult() {
-    when(puMigrationService.getMigrationErrors(42L)).thenReturn(null);
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(null);
 
     assertTrue(service.downloadDiscardFiles(file(42L)).isEmpty());
 
     assertFalse(Files.exists(discardDirectory()));
     assertTmpDirectoryIsEmpty();
-    verify(puMigrationService).getMigrationErrors(42L);
   }
 
   @Test
   void givenEmptyZipWhenDownloadDiscardFilesThenCreatesEmptyDiscardsDirectory() throws IOException {
-    when(puMigrationService.getMigrationErrors(42L)).thenReturn(archive());
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive());
 
     assertTrue(service.downloadDiscardFiles(file(42L)).isEmpty());
 
     assertTrue(Files.isDirectory(discardDirectory()));
     assertTmpDirectoryIsEmpty();
-    verify(puMigrationService).getMigrationErrors(42L);
   }
 
   @Test
   void givenDirectoryOnlyZipWhenDownloadDiscardFilesThenReturnsEmptyResult() throws IOException {
-    when(puMigrationService.getMigrationErrors(42L)).thenReturn(archive("empty/", ""));
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("empty/", ""));
 
     assertTrue(service.downloadDiscardFiles(file(42L)).isEmpty());
 
     assertTrue(Files.isDirectory(discardDirectory()));
     assertTmpDirectoryIsEmpty();
-    verify(puMigrationService).getMigrationErrors(42L);
   }
 
   @Test
@@ -126,13 +121,11 @@ class MigrationDiscardFileServiceTest {
   @Test
   void givenDownloadFailureWhenDownloadDiscardFilesThenPropagatesFailure() {
     InvalidValueException cause = new InvalidValueException("PU_MIGRATION_ERROR", "PU returned an error");
-    when(puMigrationService.getMigrationErrors(42L)).thenThrow(cause);
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenThrow(cause);
     MigrationFileExecution execution = file(42L);
 
     assertSame(cause, assertThrows(InvalidValueException.class, () -> service.downloadDiscardFiles(execution)));
-
     assertTmpDirectoryIsEmpty();
-    verify(puMigrationService).getMigrationErrors(42L);
   }
 
   @Test
@@ -149,33 +142,29 @@ class MigrationDiscardFileServiceTest {
         throw cause;
       }
     };
-    when(puMigrationService.getMigrationErrors(42L)).thenReturn(archive);
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive);
     MigrationFileExecution execution = file(42L);
 
     assertThrows(InvalidFileException.class, () -> service.downloadDiscardFiles(execution));
-
     assertTmpDirectoryIsEmpty();
-    verify(puMigrationService).getMigrationErrors(42L);
   }
 
   @Test
   void givenArchiveExceedingUnzipLimitWhenDownloadDiscardFilesThenCleansTemporaryZip() throws IOException {
-    when(puMigrationService.getMigrationErrors(42L))
+    when(puMigrationServiceMock.getMigrationErrors(42L))
       .thenReturn(archive("errors.csv", "x".repeat(4097)));
     MigrationFileExecution execution = file(42L);
 
     assertThrows(InvalidFileException.class, () -> service.downloadDiscardFiles(execution));
-
     assertTmpDirectoryIsEmpty();
-    verify(puMigrationService).getMigrationErrors(42L);
   }
 
   @Test
   void givenDistinctUploadsWhenDownloadDiscardFilesThenUsesEachExtractionDirectory() throws IOException {
     MigrationFileExecution secondFile = file(43L);
     secondFile.setExtractionId("extract-456");
-    when(puMigrationService.getMigrationErrors(42L)).thenReturn(archive("errors.csv", "first"));
-    when(puMigrationService.getMigrationErrors(43L)).thenReturn(archive("errors.csv", "second"));
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", "first"));
+    when(puMigrationServiceMock.getMigrationErrors(43L)).thenReturn(archive("errors.csv", "second"));
 
     service.downloadDiscardFiles(file(42L));
     List<Path> secondResult = service.downloadDiscardFiles(secondFile);
@@ -185,8 +174,6 @@ class MigrationDiscardFileServiceTest {
       secondResult.getFirst());
     assertEquals("second", Files.readString(secondResult.getFirst()));
     assertTmpDirectoryIsEmpty();
-    verify(puMigrationService).getMigrationErrors(42L);
-    verify(puMigrationService).getMigrationErrors(43L);
   }
 
   private void assertTmpDirectoryIsEmpty() {
