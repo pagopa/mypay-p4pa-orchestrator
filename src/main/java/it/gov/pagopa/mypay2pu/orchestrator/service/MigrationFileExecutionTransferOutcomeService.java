@@ -1,5 +1,6 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service;
 
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
@@ -60,7 +61,8 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     validator.validateDetails(file.getUploadId(), snapshot);
     List<MigrationFileExecutionDetail> existing = detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId);
     boolean isCompleted = validator.isCompleted(file);
-    Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail = correlateDetails(snapshot, existing);
+    Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail =
+      correlateDetails(snapshot, existing, file.getFileType());
     boolean missingExisting = snapshot.size() != existing.size();
     MigrationFileExecutionStatus target = resolveOutcome(upload, snapshot, missingExisting);
 
@@ -109,10 +111,11 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
 
   private Map<Long, MigrationFileExecutionDetail> correlateDetails(
     List<UploadDetails> snapshot,
-    List<MigrationFileExecutionDetail> existing
+    List<MigrationFileExecutionDetail> existing,
+    MigrationFileType fileType
   ) {
     Map<String, MigrationFileExecutionDetail> fileName2MigrationFileDetail = existing.stream()
-      .collect(Collectors.toMap(MigrationFileExecutionDetail::getFileName, Function.identity()));
+      .collect(Collectors.toMap(detail -> normalizeDetailFileName(detail.getFileName(), fileType), Function.identity()));
     return snapshot.stream().collect(Collectors.toMap(UploadDetails::getUploadDetailId, detail -> {
       MigrationFileExecutionDetail original = fileName2MigrationFileDetail.get(detail.getFileName());
       if (original == null) {
@@ -121,6 +124,13 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       }
       return original;
     }));
+  }
+
+  private String normalizeDetailFileName(String fileName, MigrationFileType fileType) {
+    if (fileType == MigrationFileType.DEBT_POSITIONS) {
+      return fileName.replaceFirst("-\\d+_\\d+\\.csv$", "-migration-2_0.csv");
+    }
+    return fileName;
   }
 
   private void failWaitingDetails(List<MigrationFileExecutionDetail> details) {

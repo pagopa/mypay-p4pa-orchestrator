@@ -7,7 +7,6 @@ import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import org.springframework.core.io.Resource;
 
 import java.util.List;
-import java.nio.file.Path;
 
 public interface PuMigrationService {
 
@@ -20,5 +19,5 @@ public interface PuMigrationService {
 
   List<UploadDetails> getMigrationUploadDetails(Long uploadId);
 
-  boolean downloadMigrationErrors(Long uploadId, Path target);
+  Resource getMigrationErrors(Long uploadId);
 }
