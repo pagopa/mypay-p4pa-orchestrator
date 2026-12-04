@@ -28,22 +28,25 @@ public class TransferOutcomeCollector {
   private final PuMigrationService puMigrationService;
   private final MigrationFileExecutionTransferOutcomeValidator validator;
   private final TransferOutcomePollingProperties properties;
+  private final MigrationDiscardFileService discardFileService;
 
   public TransferOutcomeCollector(
     MigrationFileExecutionTransferOutcomeService transferOutcomeService,
     PuMigrationService puMigrationService,
     MigrationFileExecutionTransferOutcomeValidator validator,
-    TransferOutcomePollingProperties properties
+    TransferOutcomePollingProperties properties,
+    MigrationDiscardFileService discardFileService
   ) {
     this.transferOutcomeService = transferOutcomeService;
     this.puMigrationService = puMigrationService;
     this.validator = validator;
     this.properties = properties;
+    this.discardFileService = discardFileService;
   }
 
   public void collect(MigrationFileExecution file) {
     if (validator.isCompleted(file)) {
-      requireSuccessfulOutcome(file);
+      completeOutcome(file);
       return;
     }
     MigrationFileExecution outcome;
@@ -55,7 +58,17 @@ public class TransferOutcomeCollector {
       recordFailure(file, failure);
       throw failure;
     }
-    requireSuccessfulOutcome(outcome);
+    completeOutcome(outcome);
+  }
+
+  private void completeOutcome(MigrationFileExecution file) {
+    try {
+      discardFileService.downloadDiscardFiles(file);
+    } catch (RuntimeException failure) {
+      log.error("Discard file retrieval failed for file {} and upload {}", file.getId(), file.getUploadId(), failure);
+      throw failure;
+    }
+    requireSuccessfulOutcome(file);
   }
 
   private MigrationFileExecution poll(MigrationFileExecution file, Instant deadline) {
