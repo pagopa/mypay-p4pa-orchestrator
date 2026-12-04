@@ -59,6 +59,28 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
     assertEquals("PU returned a different upload ID for upload 42", failure.getMessage());
   }
 
+  @Test
+  void givenNullUploadWhenValidateUploadThenThrowsNullPointerException() {
+    MigrationFileExecution file = file();
+
+    assertThrows(NullPointerException.class, () -> validator.validateUpload(file, null));
+  }
+
+  @Test
+  void givenMissingUploadStatusWhenValidateUploadThenAcceptsTransferOutcome() {
+    MigrationFileExecution file = file();
+    Uploads upload = new Uploads().uploadId(42L);
+
+    assertDoesNotThrow(() -> validator.validateUpload(file, upload));
+  }
+
+  @Test
+  void givenDetailWithOnlyDomainFieldsWhenValidateDetailsThenAcceptsTransferOutcome() {
+    List<UploadDetails> details = List.of(puDetail());
+
+    assertDoesNotThrow(() -> validator.validateDetails(42L, details));
+  }
+
   @ParameterizedTest
   @MethodSource("invalidDetailIdentifiers")
   void givenInvalidDetailIdentifierWhenValidateDetailsThenRejectsTransferOutcome(UploadDetails detail) {
@@ -76,6 +98,23 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
       Arguments.of(puDetail().uploadId(43L)),
       Arguments.of(puDetail().uploadDetailId(null))
     );
+  }
+
+  @Test
+  void givenNullDetailWhenValidateDetailsThenThrowsNullPointerException() {
+    List<UploadDetails> details = Collections.singletonList(null);
+
+    assertThrows(NullPointerException.class, () -> validator.validateDetails(42L, details));
+  }
+
+  @ParameterizedTest
+  @MethodSource("detailsWithoutStatusOrSize")
+  void givenMissingDetailStatusOrSizeWhenValidateDetailsThenAcceptsTransferOutcome(UploadDetails detail) {
+    assertDoesNotThrow(() -> validator.validateDetails(42L, List.of(detail)));
+  }
+
+  static Stream<UploadDetails> detailsWithoutStatusOrSize() {
+    return Stream.of(puDetail().status(null), puDetail().fileSize(null));
   }
 
   @Test

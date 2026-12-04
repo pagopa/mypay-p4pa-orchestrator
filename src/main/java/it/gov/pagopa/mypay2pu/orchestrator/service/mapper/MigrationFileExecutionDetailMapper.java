@@ -1,6 +1,8 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service.mapper;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ArchiveFile;
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.DiscardFile;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
@@ -8,6 +10,7 @@ import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.core.io.Resource;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -19,6 +22,13 @@ import java.util.UUID;
 
 @Component
 public class MigrationFileExecutionDetailMapper {
+
+  public DiscardFile toDiscardFile(
+    MigrationFileExecutionDetail detail, MigrationFileType fileType, Resource content
+  ) {
+    return new DiscardFile(detail.getId(), detail.getIpaCode(), fileType, detail.getDiscardFileName(),
+      content);
+  }
 
   public List<MigrationFileExecutionDetail> toMigrationFileExecutionDetails(
     UUID migrationFileExecutionId,

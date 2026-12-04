@@ -1,11 +1,15 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service.mapper;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ArchiveFile;
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.DiscardFile;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.Collections;
@@ -18,9 +22,11 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ByteArrayResource;
 
 import static it.gov.pagopa.mypay2pu.orchestrator.utils.TestUtils.checkNotNullFields;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -29,6 +35,23 @@ class MigrationFileExecutionDetailMapperTest {
   private static final UUID FILE_EXECUTION_ID = UUID.fromString("2f980de8-3891-4f69-96b8-f95de4f1d679");
 
   private final MigrationFileExecutionDetailMapper mapper = new MigrationFileExecutionDetailMapper();
+
+  @Test
+  void givenDiscardDetailWhenToDiscardFileThenMapsSourceAssociationAndContent() throws IOException {
+    UUID detailId = UUID.fromString("062817d0-849b-4a81-805b-f405ea56bc93");
+    MigrationFileExecutionDetail detail = MigrationFileExecutionDetail.builder()
+      .id(detailId).ipaCode("IPA_TEST_2").discardFileName("IPA_TEST_2-organizations.errors.csv").build();
+    byte[] content = "logicalKey;error\nkey-1;Invalid row\n".getBytes(StandardCharsets.UTF_8);
+
+    DiscardFile result = mapper.toDiscardFile(detail, MigrationFileType.ORGANIZATIONS, new ByteArrayResource(content));
+
+    checkNotNullFields(result);
+    assertEquals(detailId, result.sourceDetailId());
+    assertEquals("IPA_TEST_2", result.ipaCode());
+    assertEquals(MigrationFileType.ORGANIZATIONS, result.fileType());
+    assertEquals("IPA_TEST_2-organizations.errors.csv", result.fileName());
+    assertArrayEquals(content, result.content().getContentAsByteArray());
+  }
 
   @Test
   void givenExtractedFileWhenToMigrationFileExecutionDetailThenMapsExportedMetadata() {
