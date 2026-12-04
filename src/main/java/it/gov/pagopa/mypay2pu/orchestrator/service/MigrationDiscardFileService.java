@@ -1,80 +1,85 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service;
 
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
+import it.gov.pagopa.mypay2pu.orchestrator.config.FoldersProperties;
+import it.gov.pagopa.mypay2pu.orchestrator.config.MigrationTransferProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidFileException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.Resource;
-import org.springframework.stereotype.Service;
-import org.springframework.web.client.HttpClientErrorException;
-
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.zip.ZipFile;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
+import org.springframework.stereotype.Service;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class MigrationDiscardFileService {
 
   private final PuMigrationService puMigrationService;
   private final ZipFileService zipFileService;
-  private final MigrationToolkitSharedFolderService sharedFolderService;
+  private final Path tmpFolder;
+  private final Path extractorOutputPath;
 
-  public Map<String, Resource> downloadDiscardFiles(MigrationFileExecution file) {
-    if (file.getUploadId() == null || file.getUploadId() <= 0) {
+  public MigrationDiscardFileService(
+    PuMigrationService puMigrationService,
+    ZipFileService zipFileService,
+    FoldersProperties foldersProperties,
+    MigrationTransferProperties transferProperties
+  ) {
+    this.puMigrationService = puMigrationService;
+    this.zipFileService = zipFileService;
+    this.tmpFolder = Path.of(foldersProperties.tmp()).toAbsolutePath().normalize();
+    this.extractorOutputPath = Path.of(transferProperties.storage().extractorOutputPath())
+      .toAbsolutePath()
+      .normalize();
+  }
+
+  public List<Path> downloadDiscardFiles(MigrationFileExecution file) {
+    String extractionId = file.getExtractionId();
+    Long uploadId = file.getUploadId();
+    if (extractionId == null || extractionId.isBlank()) {
+      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", "Extraction ID is required");
+    }
+    Path extractionDirectory = extractorOutputPath.resolve(extractionId).normalize();
+    if (!extractionDirectory.startsWith(extractorOutputPath) || extractionDirectory.equals(extractorOutputPath)) {
       throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
-        "Missing positive uploadId for file execution " + file.getId());
+        "Extraction ID is outside the configured output path");
     }
-    Resource archive;
-    try {
-      archive = puMigrationService.getMigrationErrors(file.getUploadId());
-    } catch (HttpClientErrorException.NotFound missingArchive) {
-      log.warn("PU returned no discard archive for upload {}", file.getUploadId());
-      return Map.of();
-    }
+    Resource archive = puMigrationService.getMigrationErrors(uploadId);
     if (archive == null) {
-      log.warn("PU returned no discard archive for upload {}", file.getUploadId());
-      return Map.of();
+      log.info("No discard archive available for upload {}", uploadId);
+      return List.of();
     }
-    Path staging = sharedFolderService.createDiscardStagingDirectory();
+
+    Path discardDirectory = extractionDirectory.resolve("discards");
     try {
-      Path archivePath = staging.resolve("discards.zip");
-      try (InputStream input = archive.getInputStream()) {
-        if (Files.copy(input, archivePath) == 0) {
-          log.warn("PU returned an empty discard archive for upload {}", file.getUploadId());
-          return Map.of();
+      Files.createDirectories(tmpFolder);
+      Files.createDirectories(discardDirectory);
+      Path archivePath = Files.createTempFile(tmpFolder, "discard-", ".zip");
+      try {
+        try (InputStream input = archive.getInputStream()) {
+          Files.copy(input, archivePath, StandardCopyOption.REPLACE_EXISTING);
         }
+        return zipFileService.unzip(archivePath, discardDirectory);
+      } finally {
+        deleteArchive(archivePath);
       }
-      return sharedFolderService.saveDiscardFiles(file, extractDiscardFiles(archivePath, staging.resolve("contents")));
     } catch (IOException failure) {
-      throw new InvalidFileException("Cannot download discard archive for upload " + file.getUploadId(), failure);
-    } finally {
-      sharedFolderService.deleteDiscardStagingDirectory(staging);
+      throw new InvalidFileException("Cannot process discard archive for upload " + uploadId, failure);
     }
   }
 
-  private Map<String, Path> extractDiscardFiles(Path archivePath, Path contents) throws IOException {
-    Map<String, Path> entries = new LinkedHashMap<>();
-    for (Path entry : zipFileService.unzip(archivePath, contents)) {
-      String name = contents.relativize(entry).toString().replace(File.separatorChar, '/');
-      if (entries.putIfAbsent(name, entry) != null) {
-        throw new InvalidFileException("Duplicate ZIP entry: " + name);
-      }
+  private void deleteArchive(Path archivePath) {
+    try {
+      Files.deleteIfExists(archivePath);
+    } catch (IOException failure) {
+      log.error("Cannot remove temporary discard archive {}", archivePath, failure);
     }
-    if (entries.isEmpty()) {
-      try (ZipFile zip = new ZipFile(archivePath.toFile())) {
-        log.info("Discard archive {} contains no extractable files ({} ZIP entries)", archivePath, zip.size());
-      }
-    }
-    return entries;
   }
 }
