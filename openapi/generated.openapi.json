@@ -220,7 +220,7 @@
         "type" : "object",
         "properties" : {
           "migrationId" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "uuid"
           },
           "action" : {
@@ -239,7 +239,7 @@
             }
           },
           "createdAt" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time"
           },
           "uploadIds" : {
@@ -272,7 +272,7 @@
             "type" : "string"
           },
           "traceId" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           }
         },
         "required" : [ "category", "code", "message" ]
@@ -310,12 +310,12 @@
             "description" : "Required when orchestrationMode is FULL for EXPORT and COMPLETE actions. Bounds are timestamps defining an inclusive start and exclusive end. DELTA fromDate is derived from the previous successful extraction's toDate; an explicit fromDate must identify the same instant. DELTA toDate may be supplied by the operator and defaults to the start of yesterday in Europe/Rome. FULL toDate defaults to the start of today in Europe/Rome. Future ends and empty or inverted windows are rejected."
           },
           "migrationId" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "uuid",
             "description" : "For TRANSFER, must identify an existing completed EXPORT migration; for DELTA and REJECTS_ONLY EXPORT and COMPLETE, identifies the previous migration"
           },
           "logicalKey" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           }
         },
         "required" : [ "action", "orchestrationMode" ]
@@ -324,11 +324,11 @@
         "type" : "object",
         "properties" : {
           "fromDate" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time"
           },
           "toDate" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time"
           }
         }
@@ -345,28 +345,28 @@
             "description" : "Extraction phase status for this file"
           },
           "extractionId" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "filePath" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "recordCount" : {
-            "type" : [ "integer", "null" ],
+            "type" : "integer",
             "format" : "int64",
             "description" : "Sum of numTotalRows over this file execution's detail records"
           },
           "errorCode" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "errorMsg" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "extractionStartedAt" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time"
           },
           "extractedAt" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time"
           }
         },
@@ -415,18 +415,18 @@
             }
           },
           "createdAt" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time"
           },
           "updatedAt" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time"
           },
           "errorCode" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "errorMsg" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "exportPhase" : {
             "$ref" : "#/components/schemas/MigrationExportPhaseDto"
@@ -465,34 +465,34 @@
             "description" : "Current shared file execution status"
           },
           "uploadId" : {
-            "type" : [ "integer", "null" ],
+            "type" : "integer",
             "format" : "int64"
           },
           "uploadStatus" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "recordsAccepted" : {
-            "type" : [ "integer", "null" ],
+            "type" : "integer",
             "format" : "int64",
             "description" : "Sum of numCorrectlyImportedRows over this file execution's detail records"
           },
           "recordsRejected" : {
-            "type" : [ "integer", "null" ],
+            "type" : "integer",
             "format" : "int64",
             "description" : "Sum of numTotalRows minus numCorrectlyImportedRows over detail records"
           },
           "errorCode" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "errorMsg" : {
-            "type" : [ "string", "null" ]
+            "type" : "string"
           },
           "uploadedAt" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time"
           },
           "transferOutcomeCollectedAt" : {
-            "type" : [ "string", "null" ],
+            "type" : "string",
             "format" : "date-time",
             "description" : "Latest detail updateDate, available only when the file is terminal and all details are terminal (COMPLETED, PARTIAL, FAILED) with complete row counts"
           }
