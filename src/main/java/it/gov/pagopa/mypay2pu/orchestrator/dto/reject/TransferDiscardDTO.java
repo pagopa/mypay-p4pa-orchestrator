@@ -8,7 +8,7 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 @NoArgsConstructor
 @EqualsAndHashCode
-public abstract class ErrorFileHeaderDTO {
+public abstract class TransferDiscardDTO {
   @CsvBindByName(column = "File Name")
   private String fileName;
 

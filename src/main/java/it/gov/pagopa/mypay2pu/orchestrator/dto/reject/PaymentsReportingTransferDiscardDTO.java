@@ -12,7 +12,7 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class PaymentsReportingErrorHeaderDTO extends ErrorFileHeaderDTO {
+public class PaymentsReportingTransferDiscardDTO extends TransferDiscardDTO {
   @CsvBindByName(column = "IUF")
   private String iuf;
 }

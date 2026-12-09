@@ -9,7 +9,7 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class OrgSilServicesErrorHeaderDTO extends ErrorFileHeaderDTO {
+public class OrgSilServicesTransferDiscardDTO extends TransferDiscardDTO {
   @CsvBindByName(column = "Ipa Code")
   private String ipaCode;
 
