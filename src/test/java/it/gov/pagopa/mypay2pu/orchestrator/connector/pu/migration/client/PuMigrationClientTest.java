@@ -41,6 +41,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.databind.json.JsonMapper;
@@ -265,6 +266,57 @@ class PuMigrationClientTest {
     Assertions.assertEquals(" ", response.getFirst().getFileName());
     Mockito.verify(puMigrationApisHolderMock).getMigrationFileApi(ACCESS_TOKEN);
     Mockito.verify(migrationApiMock).getMigrationUploadDetails(orgIpaCode, uploadId);
+  }
+
+  @Test
+  void givenUploadIdWhenGetMigrationErrorsThenReturnsErrorsResource() {
+    String orgIpaCode = "orgIpaCode";
+    Long uploadId = 123L;
+    Resource expectedResponse = new ByteArrayResource(new byte[] {1, 2, 3});
+    Mockito.when(puMigrationApisHolderMock.getMigrationFileApi(ACCESS_TOKEN))
+      .thenReturn(migrationApiMock);
+    Mockito.when(migrationApiMock.getMigrationErrors(orgIpaCode, uploadId)).thenReturn(expectedResponse);
+
+    Resource response = puMigrationFileClient.getMigrationErrors(orgIpaCode, uploadId, ACCESS_TOKEN);
+
+    Assertions.assertSame(expectedResponse, response);
+    Mockito.verify(puMigrationApisHolderMock).getMigrationFileApi(ACCESS_TOKEN);
+    Mockito.verify(migrationApiMock).getMigrationErrors(orgIpaCode, uploadId);
+  }
+
+  @Test
+  void givenNotFoundWhenGetMigrationErrorsThenReturnsNull() {
+    String orgIpaCode = "orgIpaCode";
+    Long uploadId = 123L;
+    HttpClientErrorException cause = HttpClientErrorException.create(
+      HttpStatus.NOT_FOUND, "Not Found", HttpHeaders.EMPTY, new byte[0], null);
+    Mockito.when(puMigrationApisHolderMock.getMigrationFileApi(ACCESS_TOKEN))
+      .thenReturn(migrationApiMock);
+    Mockito.when(migrationApiMock.getMigrationErrors(orgIpaCode, uploadId)).thenThrow(cause);
+
+    Assertions.assertNull(puMigrationFileClient.getMigrationErrors(orgIpaCode, uploadId, ACCESS_TOKEN));
+
+    Mockito.verify(puMigrationApisHolderMock).getMigrationFileApi(ACCESS_TOKEN);
+    Mockito.verify(migrationApiMock).getMigrationErrors(orgIpaCode, uploadId);
+  }
+
+  @Test
+  void givenBadRequestWhenGetMigrationErrorsThenPropagatesHttpError() {
+    String orgIpaCode = "orgIpaCode";
+    Long uploadId = 123L;
+    HttpClientErrorException cause = HttpClientErrorException.create(
+      HttpStatus.BAD_REQUEST, "Bad Request", HttpHeaders.EMPTY, new byte[0], null);
+    Mockito.when(puMigrationApisHolderMock.getMigrationFileApi(ACCESS_TOKEN))
+      .thenReturn(migrationApiMock);
+    Mockito.when(migrationApiMock.getMigrationErrors(orgIpaCode, uploadId)).thenThrow(cause);
+
+    Assertions.assertSame(cause, Assertions.assertThrows(
+      HttpClientErrorException.class,
+      () -> puMigrationFileClient.getMigrationErrors(orgIpaCode, uploadId, ACCESS_TOKEN)
+    ));
+
+    Mockito.verify(puMigrationApisHolderMock).getMigrationFileApi(ACCESS_TOKEN);
+    Mockito.verify(migrationApiMock).getMigrationErrors(orgIpaCode, uploadId);
   }
 
   @Test
@@ -513,6 +565,44 @@ class PuMigrationClientTest {
       orgIpaCode, uploadId, accessToken, target
     );
     Mockito.verify(puAuthnServiceMock).getAccessToken();
+  }
+
+  @Test
+  void givenNoContentWhenGetMigrationErrorsThenReturnsNoArchive() {
+    String brokerIpaCode = "broker-ipa";
+    Long uploadId = 42L;
+    Mockito.when(puMigrationFileClientMock.getMigrationErrors(
+      brokerIpaCode, uploadId, ACCESS_TOKEN
+    )).thenReturn(null);
+    PuMigrationService service = migrationService(brokerIpaCode);
+
+    Assertions.assertNull(service.getMigrationErrors(uploadId));
+
+    Mockito.verify(puAuthnServiceMock).getAccessToken();
+    Mockito.verify(puMigrationFileClientMock).getMigrationErrors(
+      brokerIpaCode, uploadId, ACCESS_TOKEN
+    );
+  }
+
+  @Test
+  void givenTranscodedClientErrorWhenGetMigrationErrorsThenPropagatesBusinessException() {
+    String brokerIpaCode = "broker-ipa";
+    Long uploadId = 42L;
+    InvalidValueException cause = new InvalidValueException("PU_MIGRATION_ERROR", "PU returned an error");
+    Mockito.when(puMigrationFileClientMock.getMigrationErrors(
+      brokerIpaCode, uploadId, ACCESS_TOKEN
+    )).thenThrow(cause);
+    PuMigrationService service = migrationService(brokerIpaCode);
+
+    Assertions.assertSame(cause, Assertions.assertThrows(
+      InvalidValueException.class,
+      () -> service.getMigrationErrors(uploadId)
+    ));
+
+    Mockito.verify(puAuthnServiceMock).getAccessToken();
+    Mockito.verify(puMigrationFileClientMock).getMigrationErrors(
+      brokerIpaCode, uploadId, ACCESS_TOKEN
+    );
   }
 
   @ParameterizedTest

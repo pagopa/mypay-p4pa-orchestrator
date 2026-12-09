@@ -20,5 +20,7 @@ public interface PuMigrationService {
 
   List<UploadDetails> getMigrationUploadDetails(Long uploadId);
 
+  Resource getMigrationErrors(Long uploadId);
+
   boolean downloadMigrationErrors(Long uploadId, Path target);
 }

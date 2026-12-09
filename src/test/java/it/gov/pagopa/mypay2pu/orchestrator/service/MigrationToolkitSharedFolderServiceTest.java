@@ -286,4 +286,5 @@ class MigrationToolkitSharedFolderServiceTest {
       new MigrationTransferProperties.Storage(outputPath.toString())
     );
   }
+
 }

@@ -7,6 +7,7 @@ import it.gov.pagopa.pu.migration.dto.generated.MigrationFileTypeEnum;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.UploadMigrationFileResponseDTO;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.nio.file.Path;
 
 @Service
+@Slf4j
 public class PuMigrationFileClient {
 
     private final PuMigrationApisHolder puMigrationApisHolder;
@@ -49,6 +51,16 @@ public class PuMigrationFileClient {
     public List<UploadDetails> getMigrationUploadDetails(String orgIpaCode, Long uploadId, String accessToken) {
         return puMigrationApisHolder.getMigrationFileApi(accessToken)
                 .getMigrationUploadDetails(orgIpaCode, uploadId);
+    }
+
+    public Resource getMigrationErrors(String orgIpaCode, Long uploadId, String accessToken) {
+        try {
+            return puMigrationApisHolder.getMigrationFileApi(accessToken)
+                    .getMigrationErrors(orgIpaCode, uploadId);
+        } catch (HttpClientErrorException.NotFound missingArchive) {
+            log.info("PU returned no discard archive for upload {}", uploadId);
+            return null;
+        }
     }
 
     public boolean downloadMigrationErrors(String orgIpaCode, Long uploadId, String accessToken, Path target) {

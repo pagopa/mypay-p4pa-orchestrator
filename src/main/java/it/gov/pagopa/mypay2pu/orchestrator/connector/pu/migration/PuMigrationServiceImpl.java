@@ -70,6 +70,13 @@ public class PuMigrationServiceImpl implements PuMigrationService {
   }
 
   @Override
+  public Resource getMigrationErrors(Long uploadId) {
+    return puMigrationFileClient.getMigrationErrors(
+      brokerIpaCode, uploadId, puAuthnService.getAccessToken()
+    );
+  }
+
+  @Override
   public boolean downloadMigrationErrors(Long uploadId, Path target) {
     return puMigrationFileClient.downloadMigrationErrors(
       brokerIpaCode, uploadId, puAuthnService.getAccessToken(), target
