@@ -24,6 +24,19 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentnotificatio
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPayMigrationExportOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPivotMigrationExportOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomplete.TreasuryCsvCompleteMigrationExportOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositions.DebtPositionsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionspaid.DebtPositionsPaidMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstype.DebtPositionsTypeMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstypeorg.DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstypeorgoperators.DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.organizations.OrganizationsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.orgsilservices.OrgSilServicesMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentnotification.PaymentNotificationMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPayMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomplete.TreasuryCsvCompleteMigrationExportRejectionOnlyOperation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -81,6 +94,44 @@ class MigrationExportOperationsTest {
 
       verify(fileExecutionServiceMock).ensurePending(migrationId, fileType);
     }
+  }
+
+  @ParameterizedTest
+  @MethodSource("rejectOperations")
+  void givenRejectBeanWhenCreatedThenUsesConfiguredFileType(
+    Class<? extends MigrationExportRejectsOnlyOperation> operationClass, MigrationFileType fileType) {
+    assertTrue(AnnotatedElementUtils.hasAnnotation(operationClass, Service.class));
+    try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+      context.registerBean(ExtractorService.class, () -> extractorServiceMock);
+      context.registerBean(MigrationFileExecutionExportService.class, () -> fileExecutionServiceMock);
+      context.registerBean(CsvService.class, () -> new CsvService(';', '"'));
+      context.registerBean(ExtractionPollingProperties.class,
+        () -> new ExtractionPollingProperties(Duration.ofSeconds(10), Duration.ofMinutes(30),
+          new Timeouts(new Defaults(Duration.ofMinutes(30), Duration.ofHours(1)), null)));
+      context.register(operationClass);
+      context.refresh();
+
+      MigrationExportRejectsOnlyOperation operation = context.getBean(operationClass);
+      assertEquals(fileType, operation.getMigrationFileType());
+    }
+  }
+
+  private static Stream<Arguments> rejectOperations() {
+    return Stream.of(
+      Arguments.of(AssessmentsMigrationExportRejectionOnlyOperation.class, MigrationFileType.ASSESSMENTS),
+      Arguments.of(AssessmentsRegistryMigrationExportRejectionOnlyOperation.class, MigrationFileType.ASSESSMENTS_REGISTRY),
+      Arguments.of(DebtPositionsMigrationExportRejectionOnlyOperation.class, MigrationFileType.DEBT_POSITIONS),
+      Arguments.of(DebtPositionsPaidMigrationExportRejectionOnlyOperation.class, MigrationFileType.DEBT_POSITIONS_PAID),
+      Arguments.of(DebtPositionsTypeMigrationExportRejectionOnlyOperation.class, MigrationFileType.DEBT_POSITIONS_TYPE),
+      Arguments.of(DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation.class, MigrationFileType.DEBT_POSITIONS_TYPE_ORG),
+      Arguments.of(DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation.class, MigrationFileType.DEBT_POSITIONS_TYPE_ORG_OPERATORS),
+      Arguments.of(OrganizationsMigrationExportRejectionOnlyOperation.class, MigrationFileType.ORGANIZATIONS),
+      Arguments.of(OrgSilServicesMigrationExportRejectionOnlyOperation.class, MigrationFileType.ORG_SIL_SERVICES),
+      Arguments.of(PaymentNotificationMigrationExportRejectionOnlyOperation.class, MigrationFileType.PAYMENT_NOTIFICATION),
+      Arguments.of(PaymentsReportingMyPayMigrationExportRejectionOnlyOperation.class, MigrationFileType.PAYMENTS_REPORTING_MYPAY),
+      Arguments.of(PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation.class, MigrationFileType.PAYMENTS_REPORTING_MYPIVOT),
+      Arguments.of(TreasuryCsvCompleteMigrationExportRejectionOnlyOperation.class, MigrationFileType.TREASURY_CSV_COMPLETE)
+    );
   }
 
   private static Stream<Arguments> operations() {

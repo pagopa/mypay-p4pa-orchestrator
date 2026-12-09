@@ -5,21 +5,20 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositions.DebtPositionsMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionspaid.DebtPositionsPaidMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstype.DebtPositionsTypeMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstypeorg.DebtPositionsTypeOrgMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstypeorgoperators.DebtPositionsTypeOrgOperatorsMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.organizations.OrganizationsMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.orgsilservices.OrgSilServicesMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentnotification.PaymentNotificationMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPayMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPivotMigrationExportOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomplete.TreasuryCsvCompleteMigrationExportOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositions.DebtPositionsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionspaid.DebtPositionsPaidMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstype.DebtPositionsTypeMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstypeorg.DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstypeorgoperators.DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.organizations.OrganizationsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.orgsilservices.OrgSilServicesMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentnotification.PaymentNotificationMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPayMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomplete.TreasuryCsvCompleteMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -79,10 +78,11 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     assertEquals("REJECTS_ONLY_NOT_SUPPORTED", failure.getCode());
   }
 
-  @Test
-  void givenRejectModeWhenExecuteThenFailsBeforeStartingExport() {
+  @ParameterizedTest
+  @EnumSource(OrchestrationMode.class)
+  void givenAnyModeWhenExecuteThenFailsBeforeStartingExport(OrchestrationMode mode) {
     var operation = operation(MigrationFileType.ORGANIZATIONS);
-    var request = new MigrationRequestDto().orchestrationMode(OrchestrationMode.REJECTS_ONLY);
+    var request = new MigrationRequestDto().orchestrationMode(mode);
 
     var failure = assertThrows(InvalidValueException.class, () -> operation.execute(request));
 
@@ -95,19 +95,19 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private AbstractMigrationExportRejectOnlyOperation operation(MigrationFileType type) {
     return switch (type) {
-      case DEBT_POSITIONS -> new DebtPositionsMigrationExportOperation(null, null, null, csv);
-      case DEBT_POSITIONS_PAID -> new DebtPositionsPaidMigrationExportOperation(null, null, null, csv);
-      case DEBT_POSITIONS_TYPE -> new DebtPositionsTypeMigrationExportOperation(null, null, null, csv);
-      case DEBT_POSITIONS_TYPE_ORG -> new DebtPositionsTypeOrgMigrationExportOperation(null, null, null, csv);
-      case DEBT_POSITIONS_TYPE_ORG_OPERATORS -> new DebtPositionsTypeOrgOperatorsMigrationExportOperation(null, null, null, csv);
-      case ORGANIZATIONS -> new OrganizationsMigrationExportOperation(null, null, null, csv);
-      case ORG_SIL_SERVICES -> new OrgSilServicesMigrationExportOperation(null, null, null, csv);
-      case PAYMENT_NOTIFICATION -> new PaymentNotificationMigrationExportOperation(null, null, null, csv);
-      case ASSESSMENTS -> new AssessmentsMigrationExportOperation(null, null, null, csv);
-      case ASSESSMENTS_REGISTRY -> new AssessmentsRegistryMigrationExportOperation(null, null, null, csv);
-      case TREASURY_CSV_COMPLETE -> new TreasuryCsvCompleteMigrationExportOperation(null, null, null, csv);
-      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportOperation(null, null, null);
-      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportOperation(null, null, null);
+      case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case DEBT_POSITIONS_PAID -> new DebtPositionsPaidMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case DEBT_POSITIONS_TYPE -> new DebtPositionsTypeMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case DEBT_POSITIONS_TYPE_ORG -> new DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case DEBT_POSITIONS_TYPE_ORG_OPERATORS -> new DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case ORGANIZATIONS -> new OrganizationsMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case ORG_SIL_SERVICES -> new OrgSilServicesMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case PAYMENT_NOTIFICATION -> new PaymentNotificationMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case ASSESSMENTS -> new AssessmentsMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case ASSESSMENTS_REGISTRY -> new AssessmentsRegistryMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case TREASURY_CSV_COMPLETE -> new TreasuryCsvCompleteMigrationExportRejectionOnlyOperation(null, null, null, csv);
+      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(null, null, null);
+      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(null, null, null);
     };
   }
 

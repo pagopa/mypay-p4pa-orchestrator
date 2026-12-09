@@ -4,7 +4,6 @@ import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
@@ -12,7 +11,8 @@ import java.nio.file.Path;
 import org.springframework.util.StringUtils;
 
 /** Provides type-specific reject CSV readers without enabling reject exports yet. */
-public abstract class AbstractMigrationExportRejectOnlyOperation extends AbstractMigrationExportOperation {
+public abstract class AbstractMigrationExportRejectOnlyOperation extends AbstractMigrationExportOperation
+  implements MigrationExportRejectsOnlyOperation {
 
   protected AbstractMigrationExportRejectOnlyOperation(MigrationFileType fileType,
                                                        ExtractorService extractorService,
@@ -23,13 +23,10 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
 
   @Override
   public final void execute(MigrationRequestDto request) {
-    if (request.getOrchestrationMode() == OrchestrationMode.REJECTS_ONLY) {
-      // TODO: Find reject details, create atomic executions, resolve each logical key with
-      // readRejectKeys, validate and build each request, then call super.execute for each
-      // request and associate the source file with its execution.
-      throw new InvalidValueException("REJECTS_ONLY_NOT_SUPPORTED", "Reject-only export is not yet supported");
-    }
-    super.execute(request);
+    // TODO: Find reject details, create atomic executions, resolve each logical key with
+    // readRejectKeys, validate and build each request, then call super.execute for each
+    // request and associate the source file with its execution.
+    throw new InvalidValueException("REJECTS_ONLY_NOT_SUPPORTED", "Reject-only export is not yet supported");
   }
 
   /** Reads the identifiers for this file type from a reject CSV. */
