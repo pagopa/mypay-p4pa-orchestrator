@@ -3,14 +3,15 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionspaid
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsPaidErrorHeaderDTO;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsPaidTransferDiscardDTO;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import org.springframework.stereotype.Service;
+
 import java.nio.file.Path;
 import java.util.Iterator;
-import org.springframework.stereotype.Service;
 
 @Service
 public class DebtPositionsPaidMigrationExportOperation extends AbstractMigrationExportRejectOnlyOperation {
@@ -32,16 +33,16 @@ public class DebtPositionsPaidMigrationExportOperation extends AbstractMigration
    */
   @Override
   protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, DebtPositionsPaidErrorHeaderDTO.class, rows -> {
+    csvService.readCsv(csv, DebtPositionsPaidTransferDiscardDTO.class, rows -> {
       processRows(ipaCode, rows, keys);
       return null;
     });
   }
 
-  private void processRows(String ipaCode, Iterator<DebtPositionsPaidErrorHeaderDTO> rows,
+  private void processRows(String ipaCode, Iterator<DebtPositionsPaidTransferDiscardDTO> rows,
                            RejectLogicalKeyFormatter keys) {
     while (rows.hasNext()) {
-      DebtPositionsPaidErrorHeaderDTO row = rows.next();
+      DebtPositionsPaidTransferDiscardDTO row = rows.next();
       validateRejectIpaCode(ipaCode, row.getIpaCode());
       keys.add(row.getIuv());
     }

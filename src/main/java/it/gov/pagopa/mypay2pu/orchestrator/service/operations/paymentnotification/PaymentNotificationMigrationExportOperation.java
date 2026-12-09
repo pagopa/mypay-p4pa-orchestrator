@@ -3,14 +3,15 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentnotificati
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.PaymentNotificationTransferDiscardDTO;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.PaymentNotificationErrorHeaderDTO;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import org.springframework.stereotype.Service;
+
 import java.nio.file.Path;
 import java.util.Iterator;
-import org.springframework.stereotype.Service;
 
 @Service
 public class PaymentNotificationMigrationExportOperation extends AbstractMigrationExportRejectOnlyOperation {
@@ -28,11 +29,11 @@ public class PaymentNotificationMigrationExportOperation extends AbstractMigrati
   /**
    * {@inheritDoc}
    *
-   * <p>Maps rows to {@link PaymentNotificationErrorHeaderDTO} and collects their IUDs.
+   * <p>Maps rows to {@link PaymentNotificationTransferDiscardDTO} and collects their IUDs.
    */
   @Override
   protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, PaymentNotificationErrorHeaderDTO.class, rows -> {
+    csvService.readCsv(csv, PaymentNotificationTransferDiscardDTO.class, rows -> {
       processRows(rows, keys);
       return null;
     });
@@ -44,7 +45,7 @@ public class PaymentNotificationMigrationExportOperation extends AbstractMigrati
    * @param rows discard rows to consume completely
    * @param keys consumer of each row's IUD
    */
-  private void processRows(Iterator<PaymentNotificationErrorHeaderDTO> rows, RejectLogicalKeyFormatter keys) {
+  private void processRows(Iterator<PaymentNotificationTransferDiscardDTO> rows, RejectLogicalKeyFormatter keys) {
     while (rows.hasNext()) {
       keys.add(rows.next().getIud());
     }

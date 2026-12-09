@@ -3,14 +3,15 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomple
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.TreasuryCsvCompleteErrorHeaderDTO;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.TreasuryCsvCompleteTransferDiscardDTO;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import org.springframework.stereotype.Service;
+
 import java.nio.file.Path;
 import java.util.Iterator;
-import org.springframework.stereotype.Service;
 
 @Service
 public class TreasuryCsvCompleteMigrationExportOperation extends AbstractMigrationExportRejectOnlyOperation {
@@ -32,15 +33,15 @@ public class TreasuryCsvCompleteMigrationExportOperation extends AbstractMigrati
    */
   @Override
   protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, TreasuryCsvCompleteErrorHeaderDTO.class, rows -> {
+    csvService.readCsv(csv, TreasuryCsvCompleteTransferDiscardDTO.class, rows -> {
       processRows(rows, keys);
       return null;
     });
   }
 
-  private void processRows(Iterator<TreasuryCsvCompleteErrorHeaderDTO> rows, RejectLogicalKeyFormatter keys) {
+  private void processRows(Iterator<TreasuryCsvCompleteTransferDiscardDTO> rows, RejectLogicalKeyFormatter keys) {
     while (rows.hasNext()) {
-      TreasuryCsvCompleteErrorHeaderDTO row = rows.next();
+      TreasuryCsvCompleteTransferDiscardDTO row = rows.next();
       keys.addPair(row.getBillYear(), row.getBillCode());
     }
   }

@@ -3,15 +3,16 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositions;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsTransferDiscardDTO;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsErrorHeaderDTO;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import org.springframework.stereotype.Service;
+
 import java.nio.file.Path;
 import java.util.Iterator;
-import org.springframework.stereotype.Service;
 
 @Service
 public class DebtPositionsMigrationExportOperation extends AbstractMigrationExportRejectOnlyOperation {
@@ -29,11 +30,11 @@ public class DebtPositionsMigrationExportOperation extends AbstractMigrationExpo
   /**
    * {@inheritDoc}
    *
-   * <p>Maps rows to {@link DebtPositionsErrorHeaderDTO} and checks their IPA before collecting IUVs.
+   * <p>Maps rows to {@link it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsTransferDiscardDTO} and checks their IPA before collecting IUVs.
    */
   @Override
   protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, DebtPositionsErrorHeaderDTO.class, rows -> {
+    csvService.readCsv(csv, DebtPositionsTransferDiscardDTO.class, rows -> {
       processRows(ipaCode, rows, keys);
       return null;
     });
@@ -47,9 +48,9 @@ public class DebtPositionsMigrationExportOperation extends AbstractMigrationExpo
    * @param keys consumer of each row's IUV
    * @throws InvalidValueException if a row IPA does not match
    */
-  private void processRows(String ipaCode, Iterator<DebtPositionsErrorHeaderDTO> rows, RejectLogicalKeyFormatter keys) {
+  private void processRows(String ipaCode, Iterator<DebtPositionsTransferDiscardDTO> rows, RejectLogicalKeyFormatter keys) {
     while (rows.hasNext()) {
-      DebtPositionsErrorHeaderDTO row = rows.next();
+      DebtPositionsTransferDiscardDTO row = rows.next();
       validateRejectIpaCode(ipaCode, row.getIpaCode());
       keys.add(row.getIuv());
     }
