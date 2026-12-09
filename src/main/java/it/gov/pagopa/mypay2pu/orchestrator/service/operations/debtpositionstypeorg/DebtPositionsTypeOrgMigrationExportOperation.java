@@ -3,16 +3,51 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositionstype
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsTypeErrorHeaderDTO;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsTypeOrgErrorHeaderDTO;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import java.nio.file.Path;
+import java.util.Iterator;
 import org.springframework.stereotype.Service;
 
 @Service
-public class DebtPositionsTypeOrgMigrationExportOperation extends AbstractMigrationExportOperation {
+public class DebtPositionsTypeOrgMigrationExportOperation extends AbstractMigrationExportRejectOnlyOperation {
+
+  private final CsvService csvService;
 
   public DebtPositionsTypeOrgMigrationExportOperation(ExtractorService extractorService,
                                                       MigrationFileExecutionExportService migrationFileExecutionExportService,
-                                                      ExtractionPollingProperties pollingProperties) {
+                                                      ExtractionPollingProperties pollingProperties,
+                                                      CsvService csvService) {
     super(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, extractorService, migrationFileExecutionExportService, pollingProperties);
+    this.csvService = csvService;
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>Maps rows to {@link DebtPositionsTypeOrgErrorHeaderDTO} and collects their debt-position-type codes.
+   */
+  @Override
+  protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
+    csvService.readCsv(csv, DebtPositionsTypeOrgErrorHeaderDTO.class, rows -> {
+      processRows(rows, keys);
+      return null;
+    });
+  }
+
+  /**
+   * Consumes type codes.
+   *
+   * @param rows discard rows to consume completely
+   * @param keys consumer of each row's code
+   */
+  private void processRows(Iterator<DebtPositionsTypeOrgErrorHeaderDTO> rows, RejectLogicalKeyFormatter keys) {
+    while (rows.hasNext()) {
+      keys.add(rows.next().getDebtPositionTypeCode());
+    }
   }
 }
