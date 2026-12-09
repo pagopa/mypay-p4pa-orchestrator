@@ -9,10 +9,10 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class PaymentNotificationErrorHeaderDTO extends ErrorFileHeaderDTO {
-  @CsvBindByName(column = "IUV")
-  private String iuv;
+public class AssessmentsRegistryTransferDiscardDTO extends TransferDiscardDTO {
+  @CsvBindByName(column = "Assessment code")
+  private String assessmentCode;
 
-  @CsvBindByName(column = "IUD")
-  private String iud;
+  @CsvBindByName(column = "Organization IPA code")
+  private String organizationIpaCode;
 }
