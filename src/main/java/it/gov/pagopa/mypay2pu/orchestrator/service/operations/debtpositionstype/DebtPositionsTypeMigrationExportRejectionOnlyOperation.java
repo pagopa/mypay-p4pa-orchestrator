@@ -7,7 +7,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsTypeTransferD
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject.SingleRejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -32,10 +32,11 @@ public class DebtPositionsTypeMigrationExportRejectionOnlyOperation extends Abst
    * <p>Maps rows to {@link DebtPositionsTypeTransferDiscardDTO} and collects their debt-position-type codes.
    */
   @Override
-  protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, DebtPositionsTypeTransferDiscardDTO.class, rows -> {
+  protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
+    SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
+    return csvService.readCsv(csv, DebtPositionsTypeTransferDiscardDTO.class, rows -> {
       processRows(rows, keys);
-      return null;
+      return keys;
     });
   }
 
@@ -45,7 +46,7 @@ public class DebtPositionsTypeMigrationExportRejectionOnlyOperation extends Abst
    * @param rows discard rows to consume completely
    * @param keys consumer of each row's code
    */
-  private void processRows(Iterator<DebtPositionsTypeTransferDiscardDTO> rows, RejectLogicalKeyFormatter keys) {
+  private void processRows(Iterator<DebtPositionsTypeTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       keys.add(rows.next().getDebtPositionTypeCode());
     }

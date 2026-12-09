@@ -7,7 +7,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.PaymentNotificationTransfe
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject.SingleRejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -32,10 +32,11 @@ public class PaymentNotificationMigrationExportRejectionOnlyOperation extends Ab
    * <p>Maps rows to {@link PaymentNotificationTransferDiscardDTO} and collects their IUDs.
    */
   @Override
-  protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, PaymentNotificationTransferDiscardDTO.class, rows -> {
+  protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
+    SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
+    return csvService.readCsv(csv, PaymentNotificationTransferDiscardDTO.class, rows -> {
       processRows(rows, keys);
-      return null;
+      return keys;
     });
   }
 
@@ -45,7 +46,7 @@ public class PaymentNotificationMigrationExportRejectionOnlyOperation extends Ab
    * @param rows discard rows to consume completely
    * @param keys consumer of each row's IUD
    */
-  private void processRows(Iterator<PaymentNotificationTransferDiscardDTO> rows, RejectLogicalKeyFormatter keys) {
+  private void processRows(Iterator<PaymentNotificationTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       keys.add(rows.next().getIud());
     }

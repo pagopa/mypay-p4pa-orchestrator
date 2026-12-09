@@ -7,7 +7,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.OrgSilServicesTransferDisc
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject.SingleRejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -32,10 +32,11 @@ public class OrgSilServicesMigrationExportRejectionOnlyOperation extends Abstrac
    * <p>Signals every validated row without retaining its IPA as a logical key.
    */
   @Override
-  protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, OrgSilServicesTransferDiscardDTO.class, rows -> {
+  protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
+    SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
+    return csvService.readCsv(csv, OrgSilServicesTransferDiscardDTO.class, rows -> {
       processRows(ipaCode, rows, keys);
-      return null;
+      return keys;
     });
   }
 
@@ -46,7 +47,7 @@ public class OrgSilServicesMigrationExportRejectionOnlyOperation extends Abstrac
    * @param rows discard rows to consume completely
    * @param keys collector notified for every validated row, without an additional identifier
    */
-  private void processRows(String ipaCode, Iterator<OrgSilServicesTransferDiscardDTO> rows, RejectLogicalKeyFormatter keys) {
+  private void processRows(String ipaCode, Iterator<OrgSilServicesTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       String rowIpa = rows.next().getIpaCode();
       validateRejectIpaCode(ipaCode, rowIpa);

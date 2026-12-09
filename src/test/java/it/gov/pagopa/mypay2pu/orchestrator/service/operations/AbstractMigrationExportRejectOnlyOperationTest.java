@@ -18,7 +18,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentnotificatio
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPayMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomplete.TreasuryCsvCompleteMigrationExportRejectionOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject.RejectLogicalKeyCollection;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -42,9 +42,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   void givenRejectCsvWhenReadRejectKeysThenCollectsExpectedKeys(MigrationFileType type, String content,
                                                                 String expected) throws IOException {
     Path file = writeCsv(content);
-    RejectLogicalKeyFormatter keys = new RejectLogicalKeyFormatter();
-
-    operation(type).readRejectKeys("IPA", file, keys);
+    RejectLogicalKeyCollection keys = operation(type).readRejectKeys("IPA", file);
 
     assertTrue(keys.hasRows());
     if (expected != null) {
@@ -58,9 +56,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
                                                          String expectedCode) throws IOException {
     Path file = writeCsv(content);
     var operation = operation(type);
-    var keys = new RejectLogicalKeyFormatter();
-
-    var failure = assertThrows(InvalidValueException.class, () -> operation.readRejectKeys("IPA", file, keys));
+    var failure = assertThrows(InvalidValueException.class, () -> operation.readRejectKeys("IPA", file));
 
     assertEquals(expectedCode, failure.getCode());
   }
@@ -69,11 +65,10 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   @EnumSource(value = MigrationFileType.class, names = {"PAYMENTS_REPORTING_MYPAY", "PAYMENTS_REPORTING_MYPIVOT"})
   void givenUndefinedContractWhenReadRejectKeysThenFails(MigrationFileType type) {
     var operation = operation(type);
-    var keys = new RejectLogicalKeyFormatter();
     Path path = temporaryDirectory.resolve("reject.csv");
 
     var failure = assertThrows(InvalidValueException.class,
-      () -> operation.readRejectKeys("IPA", path, keys));
+      () -> operation.readRejectKeys("IPA", path));
 
     assertEquals("REJECTS_ONLY_NOT_SUPPORTED", failure.getCode());
   }

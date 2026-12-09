@@ -7,7 +7,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsPaidTransferD
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject.SingleRejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -32,15 +32,16 @@ public class DebtPositionsPaidMigrationExportRejectionOnlyOperation extends Abst
    * <p>Collects IUVs after verifying that each discard row belongs to the selected IPA.
    */
   @Override
-  protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, DebtPositionsPaidTransferDiscardDTO.class, rows -> {
+  protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
+    SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
+    return csvService.readCsv(csv, DebtPositionsPaidTransferDiscardDTO.class, rows -> {
       processRows(ipaCode, rows, keys);
-      return null;
+      return keys;
     });
   }
 
   private void processRows(String ipaCode, Iterator<DebtPositionsPaidTransferDiscardDTO> rows,
-                           RejectLogicalKeyFormatter keys) {
+                           SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       DebtPositionsPaidTransferDiscardDTO row = rows.next();
       validateRejectIpaCode(ipaCode, row.getIpaCode());

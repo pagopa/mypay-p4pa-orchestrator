@@ -8,7 +8,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject.SingleRejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -33,10 +33,11 @@ public class DebtPositionsMigrationExportRejectionOnlyOperation extends Abstract
    * <p>Maps rows to {@link it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsTransferDiscardDTO} and checks their IPA before collecting IUVs.
    */
   @Override
-  protected void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys) {
-    csvService.readCsv(csv, DebtPositionsTransferDiscardDTO.class, rows -> {
+  protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
+    SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
+    return csvService.readCsv(csv, DebtPositionsTransferDiscardDTO.class, rows -> {
       processRows(ipaCode, rows, keys);
-      return null;
+      return keys;
     });
   }
 
@@ -48,7 +49,7 @@ public class DebtPositionsMigrationExportRejectionOnlyOperation extends Abstract
    * @param keys consumer of each row's IUV
    * @throws InvalidValueException if a row IPA does not match
    */
-  private void processRows(String ipaCode, Iterator<DebtPositionsTransferDiscardDTO> rows, RejectLogicalKeyFormatter keys) {
+  private void processRows(String ipaCode, Iterator<DebtPositionsTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       DebtPositionsTransferDiscardDTO row = rows.next();
       validateRejectIpaCode(ipaCode, row.getIpaCode());

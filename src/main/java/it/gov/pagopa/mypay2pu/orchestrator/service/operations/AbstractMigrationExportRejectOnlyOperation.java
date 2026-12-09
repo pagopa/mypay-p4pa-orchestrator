@@ -6,7 +6,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.RejectLogicalKeyFormatter;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject.RejectLogicalKeyCollection;
 import java.nio.file.Path;
 import org.springframework.util.StringUtils;
 
@@ -30,7 +30,7 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
   }
 
   /** Reads the identifiers for this file type from a reject CSV. */
-  protected abstract void readRejectKeys(String ipaCode, Path csv, RejectLogicalKeyFormatter keys);
+  protected abstract RejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv);
 
   /** Ensures a CSV row belongs to the selected IPA. */
   protected final void validateRejectIpaCode(String ipaCode, String rowIpa) {
