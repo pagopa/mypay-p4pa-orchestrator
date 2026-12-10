@@ -179,8 +179,8 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
   @ParameterizedTest
   @MethodSource("incompleteSnapshots")
-  void givenIncompleteSnapshotWhenRecordTransferOutcomeThenRemainsWaiting(
-    List<UploadDetails> details, Integer expectedCount
+  void givenCompletedUploadWithMissingDetailsWhenRecordTransferOutcomeThenUsesExpectedOutcome(
+    List<UploadDetails> details, Integer expectedCount, MigrationFileExecutionStatus expectedStatus
   ) {
     MigrationFileExecutionDetail original = exportedDetail();
     prepare(List.of(original));
@@ -188,7 +188,11 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
     service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(expectedCount), details);
 
-    assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(expectedStatus, file.getStatus());
+    assertEquals(details != null && !details.isEmpty()
+      ? MigrationFileExecutionDetailStatus.COMPLETED : MigrationFileExecutionDetailStatus.WAITING_PU,
+      original.getStatus());
+    assertNull(original.getErrorDescription());
     verifyReads();
     if (details != null && !details.isEmpty()) {
       verify(detailRepositoryMock).saveAll(List.of(original));
@@ -197,8 +201,38 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   static Stream<Arguments> incompleteSnapshots() {
-    return Stream.of(Arguments.of(null, null), Arguments.of(List.of(), 0),
-      Arguments.of(List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)), 2));
+    return Stream.of(
+      Arguments.of(null, null, WAITING_PU),
+      Arguments.of(List.of(), 0, WAITING_PU),
+      Arguments.of(List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)), 2, WAITING_PU));
+  }
+
+  @Test
+  void givenCompletedUploadWithMissingDetailsAtTimeoutWhenRecordTransferOutcomeThenMarksOnlyMissingDetailsUnknown() {
+    MigrationFileExecutionDetail observed = exportedDetail(PLAIN_NAME);
+    MigrationFileExecutionDetail missing = exportedDetail(SECOND_NAME);
+    file.setFileType(MigrationFileType.DEBT_POSITIONS);
+    prepare(List.of(observed, missing));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+    Uploads upload = upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2);
+    List<UploadDetails> snapshot = List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)
+      .fileName(MIGRATION_NAME));
+
+    service.recordTransferOutcome(FILE_ID, upload, snapshot);
+    assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, missing.getStatus());
+    assertNull(missing.getErrorDescription());
+
+    service.recordTransferOutcomeAtTimeout(FILE_ID, upload, snapshot);
+
+    assertEquals(WARNING, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, observed.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, missing.getStatus());
+    assertEquals("Status unknown", missing.getErrorDescription());
+    verify(fileRepositoryMock, times(2)).findById(FILE_ID);
+    verify(detailRepositoryMock, times(2)).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock, times(2)).saveAll(List.of(observed, missing));
+    verify(fileRepositoryMock, times(2)).save(file);
   }
 
   @Test
@@ -382,22 +416,105 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
-  void givenPartialSnapshotWhenRecordTransferOutcomeThenLeavesMissingExportedDetailsWaiting() {
+  void givenCompletedUploadWithTerminalPartialSnapshotAtTimeoutWhenRecordTransferOutcomeThenMarksMissingDetailUnknown() {
     MigrationFileExecutionDetail first = exportedDetail();
     MigrationFileExecutionDetail second = exportedDetail("IPA_TEST_3-organizations.csv");
     prepare(List.of(first, second));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+
+    service.recordTransferOutcomeAtTimeout(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2),
+      List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)));
+
+    assertEquals(WARNING, file.getStatus());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(first, second));
+    assertEquals(123L, first.getUploadDetailId());
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, first.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, second.getStatus());
+    assertEquals("Status unknown", second.getErrorDescription());
+    assertNull(second.getUploadDetailId());
+    verify(fileRepositoryMock).save(file);
+  }
+
+  @Test
+  void givenNonTerminalPuDetailWhenRecordTransferOutcomeThenKeepsMissingDetailWaiting() {
+    MigrationFileExecutionDetail first = exportedDetail();
+    MigrationFileExecutionDetail second = exportedDetail("IPA_TEST_3-organizations.csv");
+    prepare(List.of(first, second));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+    UploadDetails processing = detail(IngestionFlowFileStatus.PROCESSING, 10L, 3L);
+
+    service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2),
+      List.of(processing));
+
+    assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, first.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, second.getStatus());
+    assertNull(second.getErrorDescription());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(first, second));
+    verify(fileRepositoryMock).save(file);
+  }
+
+  @Test
+  void givenMissingAndNonTerminalPuDetailsAtTimeoutWhenRecordTransferOutcomeThenMarksOnlyMissingDetailUnknown() {
+    MigrationFileExecutionDetail observed = exportedDetail();
+    MigrationFileExecutionDetail missing = exportedDetail("IPA_TEST_3-organizations.csv");
+    prepare(List.of(observed, missing));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+    Uploads upload = upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2);
+    List<UploadDetails> snapshot = List.of(detail(IngestionFlowFileStatus.PROCESSING, 10L, 3L));
+
+    service.recordTransferOutcomeAtTimeout(FILE_ID, upload, snapshot);
+
+    assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, observed.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, missing.getStatus());
+    assertEquals("Status unknown", missing.getErrorDescription());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(observed, missing));
+    verify(fileRepositoryMock).save(file);
+  }
+
+  @Test
+  void givenUnknownDetailOutcomeWhenRecordTransferOutcomeThenKeepsWarningOnReplay() {
+    MigrationFileExecutionDetail observed = exportedDetail();
+    MigrationFileExecutionDetail missing = exportedDetail("IPA_TEST_3-organizations.csv");
+    prepare(List.of(observed, missing));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+    Uploads upload = upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2);
+    List<UploadDetails> snapshot = List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L));
+
+    service.recordTransferOutcome(FILE_ID, upload, snapshot);
+    service.recordTransferOutcomeAtTimeout(FILE_ID, upload, snapshot);
+    MigrationFileExecution result = service.recordTransferOutcome(FILE_ID, upload, snapshot);
+
+    assertSame(file, result);
+    assertEquals(WARNING, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, missing.getStatus());
+    assertEquals("Status unknown", missing.getErrorDescription());
+    verify(fileRepositoryMock, times(3)).findById(FILE_ID);
+    verify(detailRepositoryMock, times(3)).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock, times(2)).saveAll(List.of(observed, missing));
+    verify(fileRepositoryMock, times(2)).save(file);
+  }
+
+  @Test
+  void givenTerminalMissingDetailWhenRecordTransferOutcomeThenPreservesItsStatus() {
+    MigrationFileExecutionDetail observed = exportedDetail();
+    MigrationFileExecutionDetail terminal = exportedDetail("IPA_TEST_3-organizations.csv");
+    terminal.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
+    prepare(List.of(observed, terminal));
     when(fileRepositoryMock.save(file)).thenReturn(file);
 
     service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2),
       List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)));
 
     assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, terminal.getStatus());
+    assertNull(terminal.getErrorDescription());
     verifyReads();
-    verify(detailRepositoryMock).saveAll(List.of(first, second));
-    assertEquals(123L, first.getUploadDetailId());
-    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, first.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, second.getStatus());
-    assertNull(second.getUploadDetailId());
+    verify(detailRepositoryMock).saveAll(List.of(observed, terminal));
     verify(fileRepositoryMock).save(file);
   }
 
@@ -889,7 +1006,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
-  void givenNormalizedMatchWithMissingDetailWhenRecordTransferOutcomeThenKeepsWaitingForMissingDetail() {
+  void givenNormalizedMatchWithMissingDetailAtTimeoutWhenRecordTransferOutcomeThenMarksMissingDetailUnknown() {
     file.setFileType(MigrationFileType.DEBT_POSITIONS);
     MigrationFileExecutionDetail observed = exportedDetail(PLAIN_NAME);
     MigrationFileExecutionDetail missing = exportedDetail(SECOND_NAME);
@@ -897,14 +1014,15 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     when(fileRepositoryMock.save(file)).thenReturn(file);
     UploadDetails snapshot = detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileName(MIGRATION_NAME);
 
-    service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2), List.of(snapshot));
+    service.recordTransferOutcomeAtTimeout(
+      FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2), List.of(snapshot));
 
-    assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(WARNING, file.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, observed.getStatus());
     assertEquals(PLAIN_NAME, observed.getFileName());
     assertNull(observed.getErrorDescription());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, missing.getStatus());
-    assertNull(missing.getErrorDescription());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, missing.getStatus());
+    assertEquals("Status unknown", missing.getErrorDescription());
     assertNull(missing.getUploadDetailId());
     verifyReads();
     verify(detailRepositoryMock).saveAll(List.of(observed, missing));

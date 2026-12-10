@@ -72,18 +72,28 @@ public class TransferOutcomeCollector {
   }
 
   private MigrationFileExecution poll(MigrationFileExecution file, Instant deadline) {
+    Uploads lastUpload = null;
+    List<UploadDetails> lastDetails = List.of();
     while (true) {
-      checkDeadline(deadline, file);
+      Duration remaining = remainingUntilDeadline(deadline);
+      if (remaining.isNegative() || remaining.isZero()) {
+        return completeAtDeadline(file, lastUpload, lastDetails, false);
+      }
       Uploads upload = puMigrationService.getMigrationUpload(file.getUploadId());
       validator.validateUpload(file, upload);
       List<UploadDetails> details = upload.getStatus() == UploadsStatusEnum.PROCESSING
         || upload.getStatus() == UploadsStatusEnum.COMPLETED
         ? puMigrationService.getMigrationUploadDetails(file.getUploadId()) : List.of();
+      lastUpload = upload;
+      lastDetails = details;
       MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
       if (validator.isCompleted(updated)) {
         return updated;
       }
-      Duration remaining = checkDeadline(deadline, file);
+      remaining = remainingUntilDeadline(deadline);
+      if (remaining.isNegative() || remaining.isZero()) {
+        return completeAtDeadline(file, upload, details, true);
+      }
       Duration delay = remaining.compareTo(properties.statusPollInterval()) < 0
         ? remaining : properties.statusPollInterval();
       try {
@@ -96,13 +106,34 @@ public class TransferOutcomeCollector {
     }
   }
 
-  private Duration checkDeadline(Instant deadline, MigrationFileExecution file) {
-    Duration remaining = Duration.between(Instant.now(), deadline);
-    if (remaining.isNegative() || remaining.isZero()) {
-      throw new IllegalStateException(
-        "Timed out waiting for PU transfer outcome for upload " + file.getUploadId());
+  private MigrationFileExecution completeAtDeadline(
+    MigrationFileExecution file, Uploads lastUpload, List<UploadDetails> lastDetails, boolean snapshotAtDeadline
+  ) {
+    if (lastUpload != null) {
+      Uploads finalUpload = lastUpload;
+      List<UploadDetails> finalDetails = lastDetails;
+      if (!snapshotAtDeadline) {
+        finalUpload = puMigrationService.getMigrationUpload(file.getUploadId());
+        validator.validateUpload(file, finalUpload);
+        finalDetails = finalUpload.getStatus() == UploadsStatusEnum.PROCESSING
+          || finalUpload.getStatus() == UploadsStatusEnum.COMPLETED
+          ? puMigrationService.getMigrationUploadDetails(file.getUploadId()) : List.of();
+      }
+      if (!snapshotAtDeadline || finalUpload.getStatus() == UploadsStatusEnum.COMPLETED) {
+        MigrationFileExecution outcome = finalUpload.getStatus() == UploadsStatusEnum.COMPLETED
+          ? transferOutcomeService.recordTransferOutcomeAtTimeout(file.getId(), finalUpload, finalDetails)
+          : transferOutcomeService.recordTransferOutcome(file.getId(), finalUpload, finalDetails);
+        if (validator.isCompleted(outcome)) {
+          return outcome;
+        }
+      }
     }
-    return remaining;
+    throw new IllegalStateException(
+      "Timed out waiting for PU transfer outcome for upload " + file.getUploadId());
+  }
+
+  private Duration remainingUntilDeadline(Instant deadline) {
+    return Duration.between(Instant.now(), deadline);
   }
 
   private void requireSuccessfulOutcome(MigrationFileExecution file) {

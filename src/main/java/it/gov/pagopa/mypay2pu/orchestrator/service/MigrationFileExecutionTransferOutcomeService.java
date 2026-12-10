@@ -17,6 +17,7 @@ import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -32,6 +33,8 @@ import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExe
 /** Applies correlated PU snapshots in short transactions, without remote calls. */
 @Service
 public class MigrationFileExecutionTransferOutcomeService extends MigrationFileExecutionService {
+
+  private static final String STATUS_UNKNOWN = "Status unknown";
 
   private final MigrationFileExecutionRepository fileRepository;
   private final MigrationFileExecutionDetailRepository detailRepository;
@@ -55,6 +58,20 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
   public MigrationFileExecution recordTransferOutcome(
     UUID migrationFileExecutionId, Uploads upload, List<UploadDetails> uploadDetails
   ) {
+    return recordTransferOutcome(migrationFileExecutionId, upload, uploadDetails, false);
+  }
+
+  @Transactional
+  public MigrationFileExecution recordTransferOutcomeAtTimeout(
+    UUID migrationFileExecutionId, Uploads upload, List<UploadDetails> uploadDetails
+  ) {
+    return recordTransferOutcome(migrationFileExecutionId, upload, uploadDetails, true);
+  }
+
+  private MigrationFileExecution recordTransferOutcome(
+    UUID migrationFileExecutionId, Uploads upload, List<UploadDetails> uploadDetails,
+    boolean timeoutReached
+  ) {
     MigrationFileExecution file = findRequired(migrationFileExecutionId);
     validator.validateUpload(file, upload);
     List<UploadDetails> snapshot = uploadDetails == null ? List.of() : uploadDetails;
@@ -64,10 +81,19 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail =
       correlateDetails(snapshot, existing, file.getFileType());
     boolean missingExisting = snapshot.size() != existing.size();
-    MigrationFileExecutionStatus target = resolveOutcome(upload, snapshot, missingExisting);
+    Set<String> snapshotFileNames = snapshot.stream().map(UploadDetails::getFileName).collect(Collectors.toSet());
+    List<MigrationFileExecutionDetail> missingWaitingDetails =
+      findMissingWaitingDetails(existing, snapshotFileNames, file.getFileType());
+    boolean reconcileUnknownDetails =
+      shouldReconcileUnknownDetails(upload, missingWaitingDetails, timeoutReached);
+    boolean unknownDetailsReplay =
+      isUnknownDetailsReplay(file, upload, existing, snapshot, snapshotFileNames, file.getFileType());
+    MigrationFileExecutionStatus target = unknownDetailsReplay
+      || (reconcileUnknownDetails && hasOnlySuccessfulTerminalDetails(snapshot))
+      ? WARNING : resolveOutcome(upload, snapshot, missingExisting);
 
     if (isCompleted) {
-      validator.validateTerminalReplay(file, upload, target, !missingExisting);
+      validator.validateTerminalReplay(file, upload, target, !missingExisting, unknownDetailsReplay);
       return file;
     }
 
@@ -79,7 +105,10 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     if (target == FAILED) {
       failWaitingDetails(existing);
     }
-    if (!existing.isEmpty() && (!snapshot.isEmpty() || target == FAILED)) {
+    if (reconcileUnknownDetails) {
+      failUnknownDetails(missingWaitingDetails);
+    }
+    if (!existing.isEmpty() && (!snapshot.isEmpty() || target == FAILED || reconcileUnknownDetails)) {
       detailRepository.saveAll(existing);
     }
     file.setUploadStatus(upload.getStatus());
@@ -131,6 +160,54 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       return fileName.replaceFirst("-\\d+_\\d+\\.csv$", "-migration-2_0.csv");
     }
     return fileName;
+  }
+
+  private List<MigrationFileExecutionDetail> findMissingWaitingDetails(
+    List<MigrationFileExecutionDetail> existing, Set<String> snapshotFileNames, MigrationFileType fileType
+  ) {
+    return existing.stream()
+      .filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU)
+      .filter(detail -> !snapshotFileNames.contains(normalizeDetailFileName(detail.getFileName(), fileType)))
+      .toList();
+  }
+
+  private boolean shouldReconcileUnknownDetails(
+    Uploads upload, List<MigrationFileExecutionDetail> missingWaitingDetails, boolean timeoutReached
+  ) {
+    return timeoutReached
+      && upload.getStatus() == UploadsStatusEnum.COMPLETED
+      && !missingWaitingDetails.isEmpty();
+  }
+
+  private boolean isUnknownDetailsReplay(
+    MigrationFileExecution file,
+    Uploads upload,
+    List<MigrationFileExecutionDetail> existing,
+    List<UploadDetails> snapshot,
+    Set<String> snapshotFileNames,
+    MigrationFileType fileType
+  ) {
+    if (file.getStatus() != WARNING || upload.getStatus() != UploadsStatusEnum.COMPLETED
+      || upload.getStatus() != file.getUploadStatus() || !hasOnlySuccessfulTerminalDetails(snapshot)) {
+      return false;
+    }
+    return existing.stream()
+      .filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.FAILED)
+      .filter(detail -> STATUS_UNKNOWN.equals(detail.getErrorDescription()))
+      .anyMatch(detail -> !snapshotFileNames.contains(normalizeDetailFileName(detail.getFileName(), fileType)));
+  }
+
+  private boolean hasOnlySuccessfulTerminalDetails(List<UploadDetails> details) {
+    return details.stream().allMatch(detail ->
+      detail.getStatus() == IngestionFlowFileStatus.COMPLETED
+        || detail.getStatus() == IngestionFlowFileStatus.WARNING);
+  }
+
+  private void failUnknownDetails(List<MigrationFileExecutionDetail> details) {
+    details.forEach(detail -> {
+      detail.setStatus(MigrationFileExecutionDetailStatus.FAILED);
+      detail.setErrorDescription(STATUS_UNKNOWN);
+    });
   }
 
   private void failWaitingDetails(List<MigrationFileExecutionDetail> details) {

@@ -187,6 +187,30 @@ class TransferOutcomeCollectorTest {
   }
 
   @Test
+  void givenCompletedUploadWithMissingDetailsUntilTimeoutWhenCollectThenReconcilesMissingDetails() {
+    MigrationFileExecution pending = file(WAITING_PU);
+    MigrationFileExecution warning = file(WARNING);
+    Uploads completed = upload(UploadsStatusEnum.COMPLETED);
+    Instant deadline = NOW.plus(Duration.ofHours(12));
+    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(completed, completed);
+    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of()).thenReturn(List.of());
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, completed, List.of())).thenReturn(pending);
+    when(transferOutcomeServiceMock.recordTransferOutcomeAtTimeout(FILE_ID, completed, List.of()))
+      .thenReturn(warning);
+
+    collector(3, NOW, deadline.minusNanos(1), deadline).collect(pending);
+
+    InOrder order = inOrder(transferOutcomeServiceMock, puMigrationServiceMock, discardFileServiceMock);
+    order.verify(puMigrationServiceMock).getMigrationUpload(42L);
+    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
+    order.verify(puMigrationServiceMock).getMigrationUpload(42L);
+    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    order.verify(transferOutcomeServiceMock).recordTransferOutcomeAtTimeout(FILE_ID, completed, List.of());
+    order.verify(discardFileServiceMock).downloadDiscardFiles(warning);
+  }
+
+  @Test
   void givenExpiredAcceptedUploadWhenCollectThenTimesOutWithoutAnotherRemoteCall() {
     MigrationFileExecution pending = file(WAITING_PU);
     expectFailure("TRANSFER_OUTCOME_ERROR", "Timed out waiting for PU transfer outcome for upload 42");

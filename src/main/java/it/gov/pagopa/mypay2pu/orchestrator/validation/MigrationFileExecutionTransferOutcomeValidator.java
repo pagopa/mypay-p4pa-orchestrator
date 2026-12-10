@@ -69,9 +69,11 @@ public class MigrationFileExecutionTransferOutcomeValidator extends BaseMigratio
   }
 
   public void validateTerminalReplay(MigrationFileExecution file, Uploads upload,
-                                     MigrationFileExecutionStatus target, boolean completeSnapshot) {
+                                     MigrationFileExecutionStatus target, boolean completeSnapshot,
+                                     boolean unknownDetailsReplay) {
     if (target != file.getStatus() || upload.getStatus() != file.getUploadStatus()
-      || (!completeSnapshot && target != FAILED)) {
+      || (!completeSnapshot && target != FAILED
+        && !(target == WARNING && unknownDetailsReplay))) {
       throw new ConflictException("TRANSFER_OUTCOME_CONFLICT", "Cannot replace terminal transfer outcome for file " + file.getId());
     }
   }

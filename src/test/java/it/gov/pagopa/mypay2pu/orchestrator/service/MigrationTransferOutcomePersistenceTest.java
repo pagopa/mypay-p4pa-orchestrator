@@ -192,7 +192,7 @@ class MigrationTransferOutcomePersistenceTest {
   }
 
   @Test
-  void givenSuccessivePartialSnapshotsWhenRecordTransferOutcomeThenUpdatesObservedDetailsWithoutPrematureFinalization() {
+  void givenProcessingAndPartialTerminalSnapshotsWhenRecordTransferOutcomeThenWaitsUntilTimeoutToFinalizeMissingDetail() {
     createFile();
     UUID secondId = detailRepository.saveAndFlush(MigrationFileExecutionDetail.builder()
       .migrationFileExecutionId(fileId).fileName("IPA_TEST_3-organizations.csv").ipaCode("IPA_TEST_3")
@@ -224,31 +224,32 @@ class MigrationTransferOutcomePersistenceTest {
     UploadDetails firstTerminal = new UploadDetails().uploadId(42L).uploadDetailId(91L)
       .fileName(first.getFileName()).fileSize(1L).status(IngestionFlowFileStatus.WARNING)
       .numCorrectlyImportedRows(8L);
-    UploadDetails secondTerminal = new UploadDetails().uploadId(42L).uploadDetailId(92L)
-      .fileName(second.getFileName()).fileSize(2L).status(IngestionFlowFileStatus.COMPLETED)
-      .numCorrectlyImportedRows(5L);
     Uploads completed = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED)
       .numTotalFiles(2).numCorrectlyProcessedFiles(2);
 
     service.recordTransferOutcome(fileId, completed, List.of(firstTerminal));
-    assertEquals(MigrationFileExecutionStatus.WAITING_PU, fileRepository.findById(fileId).orElseThrow().getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.PARTIAL,
-      detailRepository.findById(detailId).orElseThrow().getStatus());
-    service.recordTransferOutcome(fileId, completed, List.of(secondTerminal, firstTerminal));
+    MigrationFileExecution persistedFile = fileRepository.findById(fileId).orElseThrow();
+    assertEquals(MigrationFileExecutionStatus.WAITING_PU, persistedFile.getStatus());
+
+    MigrationFileExecutionDetail waiting = detailRepository.findById(secondId).orElseThrow();
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, waiting.getStatus());
+
+    service.recordTransferOutcomeAtTimeout(fileId, completed, List.of(firstTerminal));
 
     MigrationFileExecutionDetail finalized = detailRepository.findById(detailId).orElseThrow();
     MigrationFileExecutionDetail secondFinalized = detailRepository.findById(secondId).orElseThrow();
     assertEquals(MigrationFileExecutionStatus.WARNING, fileRepository.findById(fileId).orElseThrow().getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL, finalized.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, secondFinalized.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, secondFinalized.getStatus());
+    assertEquals("Status unknown", secondFinalized.getErrorDescription());
     assertNull(finalized.getNumTotalRows());
     assertEquals(8L, finalized.getNumCorrectlyImportedRows());
-    assertNull(secondFinalized.getNumTotalRows());
-    assertEquals(5L, secondFinalized.getNumCorrectlyImportedRows());
+    assertEquals(5L, secondFinalized.getNumTotalRows());
+    assertEquals(3L, secondFinalized.getNumCorrectlyImportedRows());
     assertNull(finalized.getErrorDescription());
     assertNull(finalized.getDiscardFileName());
 
-    service.recordTransferOutcome(fileId, completed, List.of(firstTerminal, secondTerminal));
+    service.recordTransferOutcomeAtTimeout(fileId, completed, List.of(firstTerminal));
 
     assertEquals(finalized, detailRepository.findById(detailId).orElseThrow());
     assertEquals(secondFinalized, detailRepository.findById(secondId).orElseThrow());
