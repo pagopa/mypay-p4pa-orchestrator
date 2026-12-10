@@ -383,7 +383,7 @@ components:
         - COMPLETED
         - PARTIAL
         - FAILED
-        - MISSING_DETAIL
+        - MISSING_PU_DETAIL
     ErrorDTO:
       type: object
       required:

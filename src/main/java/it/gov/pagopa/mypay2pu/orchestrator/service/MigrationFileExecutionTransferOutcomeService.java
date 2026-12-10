@@ -78,7 +78,9 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     });
     file.setUploadStatus(upload.getStatus());
     file.setStatus(target);
-    updateWaitingDetailsForTerminalFile(file, existing);
+    if (validator.isCompleted(file)) {
+      updateWaitingDetails(existing);
+    }
     if (!existing.isEmpty() && (!snapshot.isEmpty() || validator.isCompleted(file))) {
       detailRepository.saveAll(existing);
     }
@@ -98,7 +100,7 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     }
     List<MigrationFileExecutionDetail> details = detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId);
     file.setStatus(FAILED);
-    updateWaitingDetailsForTerminalFile(file, details);
+    updateWaitingDetails(details);
     if (!details.isEmpty()) {
       detailRepository.saveAll(details);
     }
@@ -131,16 +133,10 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     return fileName;
   }
 
-  private void updateWaitingDetailsForTerminalFile(
-    MigrationFileExecution file,
-    List<MigrationFileExecutionDetail> details
-  ) {
-    if (!validator.isCompleted(file)) {
-      return;
-    }
+  private void updateWaitingDetails(List<MigrationFileExecutionDetail> details) {
     details.stream().filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU)
       .forEach(detail -> detail.setStatus(detail.getUploadDetailId() == null
-        ? MigrationFileExecutionDetailStatus.MISSING_DETAIL : MigrationFileExecutionDetailStatus.FAILED));
+        ? MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL : MigrationFileExecutionDetailStatus.FAILED));
   }
 
   private MigrationFileExecutionStatus resolveOutcome(Uploads upload,

@@ -298,7 +298,7 @@ class MigrationFileExecutionTransferDetailsTest {
     assertEquals(original.getId(), failed.getId());
     assertEquals(original.getIpaCode(), failed.getIpaCode());
     assertEquals(original.getCreationDate(), failed.getCreationDate());
-    assertEquals(MigrationFileExecutionDetailStatus.MISSING_DETAIL, failed.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, failed.getStatus());
     assertEquals(MigrationFileExecutionStatus.FAILED,
       executionRepository.findById(execution.getId()).orElseThrow().getStatus());
   }
