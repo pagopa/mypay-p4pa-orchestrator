@@ -284,7 +284,7 @@ class MigrationFileExecutionTransferDetailsTest {
   }
 
   @Test
-  void givenExportedFileWhenTransferOutcomeTimesOutThenPersistsFailedDetailWithoutLosingIpa() throws IOException {
+  void givenExportedFileWhenTransferOutcomeTimesOutThenPersistsMissingDetailWithoutLosingIpa() throws IOException {
     MigrationFileExecution execution = completeExtraction();
     MigrationFileExecutionDetail original = details(execution).getFirst();
     transferService.markTransferring(execution.getMigrationId(), FILE_TYPE, COMPLETED_AT);
@@ -298,7 +298,7 @@ class MigrationFileExecutionTransferDetailsTest {
     assertEquals(original.getId(), failed.getId());
     assertEquals(original.getIpaCode(), failed.getIpaCode());
     assertEquals(original.getCreationDate(), failed.getCreationDate());
-    assertEquals(MigrationFileExecutionDetailStatus.FAILED, failed.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.MISSING_DETAIL, failed.getStatus());
     assertEquals(MigrationFileExecutionStatus.FAILED,
       executionRepository.findById(execution.getId()).orElseThrow().getStatus());
   }
