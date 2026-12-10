@@ -76,14 +76,15 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       MigrationFileExecutionDetail original = uploadDetailId2MigrationFileDetail.get(detail.getUploadDetailId());
       detailMapper.updateMigrationFileExecutionDetail(original, detail);
     });
-    if (target == FAILED) {
-      failWaitingDetails(existing);
-    }
-    if (!existing.isEmpty() && (!snapshot.isEmpty() || target == FAILED)) {
-      detailRepository.saveAll(existing);
-    }
     file.setUploadStatus(upload.getStatus());
     file.setStatus(target);
+    isCompleted = validator.isCompleted(file);
+    if (isCompleted) {
+      updateWaitingDetails(existing);
+    }
+    if (!existing.isEmpty() && (!snapshot.isEmpty() || isCompleted)) {
+      detailRepository.saveAll(existing);
+    }
     if (target == FAILED) {
       file.setUploadErrorCode("TRANSFER_OUTCOME_PU_FAILED");
       file.setUploadErrorMsg(puError(upload, snapshot));
@@ -99,11 +100,11 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       return file;
     }
     List<MigrationFileExecutionDetail> details = detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId);
-    failWaitingDetails(details);
+    file.setStatus(FAILED);
+    updateWaitingDetails(details);
     if (!details.isEmpty()) {
       detailRepository.saveAll(details);
     }
-    file.setStatus(FAILED);
     file.setUploadErrorCode(errorCode);
     file.setUploadErrorMsg(message);
     return fileRepository.save(file);
@@ -133,9 +134,10 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     return fileName;
   }
 
-  private void failWaitingDetails(List<MigrationFileExecutionDetail> details) {
+  private void updateWaitingDetails(List<MigrationFileExecutionDetail> details) {
     details.stream().filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU)
-      .forEach(detail -> detail.setStatus(MigrationFileExecutionDetailStatus.FAILED));
+      .forEach(detail -> detail.setStatus(detail.getUploadDetailId() == null
+        ? MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL : MigrationFileExecutionDetailStatus.FAILED));
   }
 
   private MigrationFileExecutionStatus resolveOutcome(Uploads upload,
