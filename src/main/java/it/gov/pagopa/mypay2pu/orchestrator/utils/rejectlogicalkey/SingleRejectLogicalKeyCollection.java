@@ -21,6 +21,6 @@ public final class SingleRejectLogicalKeyCollection extends RejectLogicalKeyColl
     if (keys.isEmpty()) {
       throw invalidKey("Reject logical keys must not be empty");
     }
-    return String.join(",", keys);
+    return String.join(COMMA_SEPARATOR, keys);
   }
 }

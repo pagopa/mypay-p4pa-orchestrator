@@ -24,9 +24,9 @@ public final class PairedRejectLogicalKeyCollection extends RejectLogicalKeyColl
     if (pairs.isEmpty()) {
       throw invalidKey("Reject logical keys must not be empty");
     }
-    StringJoiner result = new StringJoiner(",");
+    StringJoiner result = new StringJoiner(COMMA_SEPARATOR);
     for (Pair<String, String> pair : pairs) {
-      result.add(pair.getFirst() + "|" + pair.getSecond());
+      result.add(pair.getFirst() + PIPE_SEPARATOR + pair.getSecond());
     }
     return result.toString();
   }
