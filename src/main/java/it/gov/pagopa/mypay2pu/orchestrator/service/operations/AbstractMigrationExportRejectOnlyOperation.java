@@ -6,7 +6,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
-import it.gov.pagopa.mypay2pu.orchestrator.service.rejectlogicalkey.RejectLogicalKeyCollection;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.RejectLogicalKeyCollection;
 import java.nio.file.Path;
 import org.springframework.util.StringUtils;
 

@@ -1,7 +1,7 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject;
 
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
-import it.gov.pagopa.mypay2pu.orchestrator.service.rejectlogicalkey.PairedRejectLogicalKeyCollection;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.PairedRejectLogicalKeyCollection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -23,7 +23,7 @@ class PairedRejectLogicalKeyCollectionTest {
     keys.add("2025", "A");
 
     assertTrue(keys.hasRows());
-    assertEquals("2025,2025,2026|A,B,A", keys.format());
+    assertEquals("2025|A,2025|B,2026|A", keys.format());
   }
 
   @ParameterizedTest

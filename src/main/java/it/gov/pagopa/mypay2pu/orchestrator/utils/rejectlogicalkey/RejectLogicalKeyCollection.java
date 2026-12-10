@@ -1,13 +1,15 @@
-package it.gov.pagopa.mypay2pu.orchestrator.validation;
+package it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey;
 
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
+import org.apache.commons.lang3.StringUtils;
 
-public final class RejectLogicalKeyValidator {
-  private RejectLogicalKeyValidator() {
-  }
+/** Result of reading the identifiers from a reject CSV. */
+public abstract class RejectLogicalKeyCollection {
+  public abstract boolean hasRows();
+  public abstract String format();
 
-  public static String normalize(String value) {
-    if (value == null || value.isBlank()) {
+  protected static String normalize(String value) {
+    if (StringUtils.isBlank(value)) {
       throw invalidKey("Reject logical key must be non-empty and cannot contain separators");
     }
     String key = value.trim();
@@ -17,7 +19,7 @@ public final class RejectLogicalKeyValidator {
     return key;
   }
 
-  public static InvalidValueException invalidKey(String message) {
+  protected static InvalidValueException invalidKey(String message) {
     return new InvalidValueException("INVALID_REJECT_LOGICAL_KEY", message);
   }
 }

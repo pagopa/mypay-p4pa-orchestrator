@@ -18,7 +18,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentnotificatio
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPayMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomplete.TreasuryCsvCompleteMigrationExportRejectionOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.rejectlogicalkey.RejectLogicalKeyCollection;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.RejectLogicalKeyCollection;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -48,6 +48,15 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     if (expected != null) {
       assertEquals(expected, keys.format());
     }
+  }
+
+  @ParameterizedTest
+  @MethodSource("emptyKeylessFiles")
+  void givenEmptyKeylessCsvWhenReadRejectKeysThenHasNoRows(MigrationFileType type, String content)
+      throws IOException {
+    RejectLogicalKeyCollection keys = operation(type).readRejectKeys("IPA", writeCsv(content));
+
+    assertFalse(keys.hasRows());
   }
 
   @ParameterizedTest
@@ -112,7 +121,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA; IUV1 \nIPA;IUV2\nIPA;IUV1\n", "IUV1,IUV2"),
       Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\n CODE1 ;IPA\nCODE2;IPA\n", "CODE1,CODE2"),
       Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\nCODE1;IPA\n", "CODE1"),
-      Arguments.of(MigrationFileType.TREASURY_CSV_COMPLETE, "Anno Bolletta;Codice Bolletta\n2025;A\n2025;B\n2026;A\n", "2025,2025,2026|A,B,A"),
+      Arguments.of(MigrationFileType.TREASURY_CSV_COMPLETE, "Anno Bolletta;Codice Bolletta\n2025;A\n2025;B\n2026;A\n", "2025|A,2025|B,2026|A"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE, "Debt Position Type Code;Broker CF\nTYPE;CF\n", "TYPE"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, "Debt Position Type Code;Organization Id\nTYPE;1\n", "TYPE"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE_ORG_OPERATORS, "Debt Position Type Code;Organization Id\nTYPE;1\n", "TYPE"),
@@ -135,6 +144,13 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE_ORG_OPERATORS, "Debt Position Type Code;Organization Id\n;1\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.PAYMENT_NOTIFICATION, "IUV;IUD\nIUV1;\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.TREASURY_CSV_COMPLETE, "Anno Bolletta;Codice Bolletta\n2025;A|B\n", "INVALID_REJECT_LOGICAL_KEY")
+    );
+  }
+
+  private static Stream<Arguments> emptyKeylessFiles() {
+    return Stream.of(
+      Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\n"),
+      Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\n")
     );
   }
 }

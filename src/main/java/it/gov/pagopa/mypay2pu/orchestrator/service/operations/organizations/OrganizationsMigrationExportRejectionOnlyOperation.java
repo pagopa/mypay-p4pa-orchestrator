@@ -7,7 +7,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.OrganizationsTransferDisca
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.rejectlogicalkey.SingleRejectLogicalKeyCollection;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.KeylessRejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -32,8 +32,8 @@ public class OrganizationsMigrationExportRejectionOnlyOperation extends Abstract
    * <p>Signals every validated row without retaining its IPA as a logical key.
    */
   @Override
-  protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
-    SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
+  protected KeylessRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
+    KeylessRejectLogicalKeyCollection keys = new KeylessRejectLogicalKeyCollection();
     return csvService.readCsv(csv, OrganizationsTransferDiscardDTO.class, rows -> {
       processRows(ipaCode, rows, keys);
       return keys;
@@ -47,7 +47,7 @@ public class OrganizationsMigrationExportRejectionOnlyOperation extends Abstract
    * @param rows discard rows to consume completely
    * @param keys collector notified for every validated row, without an additional identifier
    */
-  private void processRows(String ipaCode, Iterator<OrganizationsTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
+  private void processRows(String ipaCode, Iterator<OrganizationsTransferDiscardDTO> rows, KeylessRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       String rowIpa = rows.next().getIpaCode();
       validateRejectIpaCode(ipaCode, rowIpa);
