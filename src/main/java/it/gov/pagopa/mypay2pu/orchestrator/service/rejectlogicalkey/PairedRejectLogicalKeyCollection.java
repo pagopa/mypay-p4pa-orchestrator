@@ -1,4 +1,4 @@
-package it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject;
+package it.gov.pagopa.mypay2pu.orchestrator.service.rejectlogicalkey;
 
 import java.util.LinkedHashSet;
 import java.util.Set;

@@ -1,6 +1,7 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject;
 
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
+import it.gov.pagopa.mypay2pu.orchestrator.service.rejectlogicalkey.SingleRejectLogicalKeyCollection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;

@@ -18,7 +18,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentnotificatio
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPayMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomplete.TreasuryCsvCompleteMigrationExportRejectionOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject.RejectLogicalKeyCollection;
+import it.gov.pagopa.mypay2pu.orchestrator.service.rejectlogicalkey.RejectLogicalKeyCollection;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
