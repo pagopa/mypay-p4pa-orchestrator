@@ -78,10 +78,11 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     });
     file.setUploadStatus(upload.getStatus());
     file.setStatus(target);
-    if (isCompleted) {
+    boolean isTerminal = validator.isCompleted(file);
+    if (isTerminal) {
       updateWaitingDetails(existing);
     }
-    if (!existing.isEmpty() && (!snapshot.isEmpty() || isCompleted)) {
+    if (!existing.isEmpty() && (!snapshot.isEmpty() || isTerminal)) {
       detailRepository.saveAll(existing);
     }
     if (target == FAILED) {
