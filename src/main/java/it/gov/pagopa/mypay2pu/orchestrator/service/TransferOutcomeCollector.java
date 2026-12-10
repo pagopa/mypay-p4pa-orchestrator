@@ -81,6 +81,9 @@ public class TransferOutcomeCollector {
         ? puMigrationService.getMigrationUploadDetails(file.getUploadId()) : List.of();
       MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
       if (validator.isCompleted(updated)) {
+        if (updated.getStatus() == FAILED) {
+          finalizeTerminalTransferOutcomeDetails(updated);
+        }
         return updated;
       }
       Duration remaining = checkDeadline(deadline, file);
@@ -93,6 +96,20 @@ public class TransferOutcomeCollector {
         throw new IllegalStateException(
           "Interrupted while collecting transfer outcome for upload " + file.getUploadId(), failure);
       }
+    }
+  }
+
+  private void finalizeTerminalTransferOutcomeDetails(MigrationFileExecution file) {
+    try {
+      List<UploadDetails> finalDetails = puMigrationService.getMigrationUploadDetails(file.getUploadId());
+      transferOutcomeService.finalizeTerminalTransferOutcomeDetails(file.getId(), finalDetails);
+    } catch (RuntimeException failure) {
+      try {
+        transferOutcomeService.finalizeTerminalTransferOutcomeDetails(file.getId(), List.of());
+      } catch (RuntimeException finalizationFailure) {
+        failure.addSuppressed(finalizationFailure);
+      }
+      throw failure;
     }
   }
 
