@@ -159,7 +159,7 @@ components:
         action:
           $ref: '#/components/schemas/MigrationAction'
         ipaCodes:
-          description: Required and non-empty for EXPORT and COMPLETE actions; must not contain duplicate values
+          description: Required and non-empty for EXPORT and COMPLETE actions; duplicate values are ignored, preserving their first occurrence order
           type: array
           items:
             type: string

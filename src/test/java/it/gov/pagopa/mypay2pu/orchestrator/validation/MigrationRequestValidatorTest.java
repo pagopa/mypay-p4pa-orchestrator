@@ -92,28 +92,13 @@ class MigrationRequestValidatorTest {
 
   @ParameterizedTest
   @EnumSource(MigrationAction.class)
-  void givenDuplicateIpaCodesWhenValidateThenRejectRequest(MigrationAction action) {
+  void givenDuplicateIpaCodesWhenValidateThenAcceptRequest(MigrationAction action) {
     MigrationRequestDto request = request(action, OrchestrationMode.FULL)
       .migrationId(UUID.randomUUID())
       .period(new PeriodDto())
       .ipaCodes(List.of("IPA1", "IPA2", "IPA1"));
 
-    InvalidValueException exception = assertThrows(InvalidValueException.class, () -> validator.validate(request));
-
-    assertEquals("INVALID_MIGRATION_REQUEST", exception.getCode());
-    assertEquals("ipaCodes must not contain duplicates", exception.getMessage());
-  }
-
-  @ParameterizedTest
-  @EnumSource(OrchestrationMode.class)
-  void givenDuplicateIpaCodesForAnyModeWhenValidateThenRejectBeforeModeValidation(OrchestrationMode mode) {
-    MigrationRequestDto request = request(MigrationAction.EXPORT, mode)
-      .migrationId(UUID.randomUUID())
-      .ipaCodes(List.of("IPA1", "IPA1"));
-
-    InvalidValueException exception = assertThrows(InvalidValueException.class, () -> validator.validate(request));
-
-    assertEquals("ipaCodes must not contain duplicates", exception.getMessage());
+    assertDoesNotThrow(() -> validator.validate(request));
   }
 
   @ParameterizedTest

@@ -11,6 +11,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationExecutionMapp
 import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationResponseMapper;
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationRequestValidator;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,6 +49,9 @@ public class OrchestrateMigrationServiceImpl implements OrchestrateMigrationServ
   @Override
   public MigrationResponseDto startMigration(MigrationRequestDto request) {
     migrationRequestValidator.validate(request);
+    if (request.getIpaCodes() != null) {
+      request.setIpaCodes(new ArrayList<>(new LinkedHashSet<>(request.getIpaCodes())));
+    }
     MigrationAction action = request.getAction();
 
     MigrationExecution execution = actionRequest2MigrationExecution(request);
