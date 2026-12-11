@@ -7,7 +7,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.OrganizationsTransferDisca
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.KeylessRejectLogicalKeyCollection;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.SingleRejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -29,29 +29,20 @@ public class OrganizationsMigrationExportRejectionOnlyOperation extends Abstract
   /**
    * {@inheritDoc}
    *
-   * <p>Signals every validated row without retaining its IPA as a logical key.
+   * <p>Collects the IPA codes from all rejected organizations.
    */
   @Override
-  protected KeylessRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
-    KeylessRejectLogicalKeyCollection keys = new KeylessRejectLogicalKeyCollection();
+  protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
+    SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
     return csvService.readCsv(csv, OrganizationsTransferDiscardDTO.class, rows -> {
-      processRows(ipaCode, rows, keys);
+      processRows(rows, keys);
       return keys;
     });
   }
 
-  /**
-   * Consumes organization rows and verifies that all belong to the selected IPA.
-   *
-   * @param ipaCode expected IPA
-   * @param rows discard rows to consume completely
-   * @param keys collector notified for every validated row, without an additional identifier
-   */
-  private void processRows(String ipaCode, Iterator<OrganizationsTransferDiscardDTO> rows, KeylessRejectLogicalKeyCollection keys) {
+  private void processRows(Iterator<OrganizationsTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
-      String rowIpa = rows.next().getIpaCode();
-      validateRejectIpaCode(ipaCode, rowIpa);
-      keys.markRow();
+      keys.add(rows.next().getIpaCode());
     }
   }
 }

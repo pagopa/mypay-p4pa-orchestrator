@@ -1,4 +1,4 @@
-package it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject;
+package it.gov.pagopa.mypay2pu.orchestrator.utils.reject;
 
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.PairedRejectLogicalKeyCollection;

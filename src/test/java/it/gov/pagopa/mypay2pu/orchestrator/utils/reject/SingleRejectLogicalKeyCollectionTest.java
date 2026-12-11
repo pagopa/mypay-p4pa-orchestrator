@@ -1,7 +1,6 @@
-package it.gov.pagopa.mypay2pu.orchestrator.service.operations.reject;
+package it.gov.pagopa.mypay2pu.orchestrator.utils.reject;
 
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
-import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.KeylessRejectLogicalKeyCollection;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.SingleRejectLogicalKeyCollection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,17 +39,6 @@ class SingleRejectLogicalKeyCollectionTest {
   void givenEmptyCollectionWhenFormatThenRejectsIt() {
     var keys = new SingleRejectLogicalKeyCollection();
 
-    assertThrows(InvalidValueException.class, keys::format);
-  }
-
-  @Test
-  void givenKeylessRowWhenMarkRowThenRecordsItWithoutCreatingAKey() {
-    var keys = new KeylessRejectLogicalKeyCollection();
-    assertFalse(keys.hasRows());
-
-    keys.markRow();
-
-    assertTrue(keys.hasRows());
     assertThrows(InvalidValueException.class, keys::format);
   }
 

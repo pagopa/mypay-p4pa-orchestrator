@@ -45,14 +45,12 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     RejectLogicalKeyCollection keys = operation(type).readRejectKeys("IPA", file);
 
     assertTrue(keys.hasRows());
-    if (expected != null) {
-      assertEquals(expected, keys.format());
-    }
+    assertEquals(expected, keys.format());
   }
 
   @ParameterizedTest
-  @MethodSource("emptyKeylessFiles")
-  void givenEmptyKeylessCsvWhenReadRejectKeysThenHasNoRows(MigrationFileType type, String content)
+  @MethodSource("emptyOrganizationFiles")
+  void givenEmptyCsvWhenReadRejectKeysThenHasNoRows(MigrationFileType type, String content)
       throws IOException {
     RejectLogicalKeyCollection keys = operation(type).readRejectKeys("IPA", writeCsv(content));
 
@@ -125,8 +123,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE, "Debt Position Type Code;Broker CF\nTYPE;CF\n", "TYPE"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, "Debt Position Type Code;Organization Id\nTYPE;1\n", "TYPE"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE_ORG_OPERATORS, "Debt Position Type Code;Organization Id\nTYPE;1\n", "TYPE"),
-      Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\n", null),
-      Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\nIPA;app\n", null),
+      Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\n IPA \nOTHER\nIPA\n", "IPA,OTHER"),
+      Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\n IPA ; app1 \nIPA;app2\nIPA;app1\n", "app1,app2"),
       Arguments.of(MigrationFileType.PAYMENT_NOTIFICATION, "IUV;IUD\nIUV1;IUD1\n", "IUD1")
     );
   }
@@ -135,8 +133,11 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     return Stream.of(
       Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iuv\nOTHER;IUV1\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA;IUV1\nOTHER;IUV2\n", "INVALID_REJECT_IPA"),
-      Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\nOTHER\n", "INVALID_REJECT_IPA"),
+      Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\n\" \"\n", "INVALID_REJECT_LOGICAL_KEY"),
+      Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\nBAD|IPA\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\nIPA;app\nOTHER;app\n", "INVALID_REJECT_IPA"),
+      Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\nIPA;app\nIPA;\n", "INVALID_REJECT_LOGICAL_KEY"),
+      Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\nIPA;app|other\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\nCODE1;OTHER\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\n;IPA\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE, "Debt Position Type Code;Broker CF\n;CF\n", "INVALID_REJECT_LOGICAL_KEY"),
@@ -147,7 +148,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     );
   }
 
-  private static Stream<Arguments> emptyKeylessFiles() {
+  private static Stream<Arguments> emptyOrganizationFiles() {
     return Stream.of(
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\n"),
       Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\n")
