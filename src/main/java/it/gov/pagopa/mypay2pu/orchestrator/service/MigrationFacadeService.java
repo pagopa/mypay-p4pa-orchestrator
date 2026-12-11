@@ -4,6 +4,7 @@ import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationCompleteOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationExportOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationExportRejectsOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationTransferOperation;
 import org.springframework.context.ApplicationContext;
@@ -27,6 +28,7 @@ public class MigrationFacadeService {
 
     this.migrationExportOperations = applicationContext.getBeansOfType(MigrationExportOperation.class).values()
       .stream()
+      .filter(operation -> !(operation instanceof MigrationExportRejectsOnlyOperation))
       .collect(Collectors.toUnmodifiableMap(
         MigrationOperation::getMigrationFileType,
         Function.identity()
