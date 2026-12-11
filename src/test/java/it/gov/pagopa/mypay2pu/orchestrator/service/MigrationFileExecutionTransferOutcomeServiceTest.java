@@ -459,7 +459,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
-  void givenPuUploadErrorWhenRecordTransferOutcomeThenFailsWaitingDetailsAndPreservesCompletedOnes() {
+  void givenPuUploadErrorWhenRecordTransferOutcomeThenMarksMissingDetailsAndPreservesCompletedOnes() {
     MigrationFileExecutionDetail waiting = exportedDetail();
     MigrationFileExecutionDetail completed = exportedDetail("IPA_TEST_3-organizations.csv");
     completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
@@ -475,7 +475,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     verify(detailRepositoryMock).saveAll(List.of(waiting, completed));
     assertEquals(DETAIL_ID, waiting.getId());
     assertEquals("IPA_TEST_2", waiting.getIpaCode());
-    assertEquals(MigrationFileExecutionDetailStatus.FAILED, waiting.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, waiting.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
     verify(fileRepositoryMock).save(file);
   }
@@ -483,6 +483,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   @Test
   void givenWaitingDetailsWhenMarkFailedThenFailsOnlyUnfinishedDetails() {
     MigrationFileExecutionDetail waiting = exportedDetail();
+    waiting.setUploadDetailId(123L);
     MigrationFileExecutionDetail partial = exportedDetail("IPA_TEST_3-organizations.csv");
     partial.setStatus(MigrationFileExecutionDetailStatus.PARTIAL);
     partial.setNumTotalRows(10L);
@@ -498,6 +499,27 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     assertEquals(DETAIL_ID, waiting.getId());
     assertEquals(MigrationFileExecutionDetailStatus.FAILED, waiting.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL, partial.getStatus());
+  }
+
+  @Test
+  void givenMissingDetailsWhenMarkFailedThenMarksOnlyMissingDetailsAsMissing() {
+    MigrationFileExecutionDetail received = exportedDetail();
+    received.setUploadDetailId(123L);
+    MigrationFileExecutionDetail missing = exportedDetail("IPA_TEST_3-organizations.csv");
+    MigrationFileExecutionDetail completed = exportedDetail("IPA_TEST_4-organizations.csv");
+    completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
+    completed.setUploadDetailId(124L);
+    prepare(List.of(received, missing, completed));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+
+    service.markFailed(FILE_ID, "TRANSFER_OUTCOME_TIMEOUT", "timed out");
+
+    assertEquals(FAILED, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, received.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, missing.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(received, missing, completed));
     verify(fileRepositoryMock).save(file);
   }
 
