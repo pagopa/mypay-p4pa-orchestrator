@@ -90,6 +90,43 @@ class MigrationRequestValidatorTest {
     }
   }
 
+  @ParameterizedTest
+  @EnumSource(MigrationAction.class)
+  void givenDuplicateIpaCodesWhenValidateThenRejectRequest(MigrationAction action) {
+    MigrationRequestDto request = request(action, OrchestrationMode.FULL)
+      .migrationId(UUID.randomUUID())
+      .period(new PeriodDto())
+      .ipaCodes(List.of("IPA1", "IPA2", "IPA1"));
+
+    InvalidValueException exception = assertThrows(InvalidValueException.class, () -> validator.validate(request));
+
+    assertEquals("INVALID_MIGRATION_REQUEST", exception.getCode());
+    assertEquals("ipaCodes must not contain duplicates", exception.getMessage());
+  }
+
+  @ParameterizedTest
+  @EnumSource(OrchestrationMode.class)
+  void givenDuplicateIpaCodesForAnyModeWhenValidateThenRejectBeforeModeValidation(OrchestrationMode mode) {
+    MigrationRequestDto request = request(MigrationAction.EXPORT, mode)
+      .migrationId(UUID.randomUUID())
+      .ipaCodes(List.of("IPA1", "IPA1"));
+
+    InvalidValueException exception = assertThrows(InvalidValueException.class, () -> validator.validate(request));
+
+    assertEquals("ipaCodes must not contain duplicates", exception.getMessage());
+  }
+
+  @ParameterizedTest
+  @EnumSource(MigrationAction.class)
+  void givenDistinctIpaCodesWhenValidateThenAcceptRequest(MigrationAction action) {
+    MigrationRequestDto request = request(action, OrchestrationMode.FULL)
+      .migrationId(UUID.randomUUID())
+      .period(new PeriodDto())
+      .ipaCodes(List.of("IPA1", "IPA2"));
+
+    assertDoesNotThrow(() -> validator.validate(request));
+  }
+
   @Test
   void givenExportOrCompleteWithoutFileTypesWhenValidateThenRejectRequest() {
     for (MigrationAction action : List.of(MigrationAction.EXPORT, MigrationAction.COMPLETE)) {

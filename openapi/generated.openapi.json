@@ -289,7 +289,7 @@
           },
           "ipaCodes" : {
             "type" : "array",
-            "description" : "Required and non-empty for EXPORT and COMPLETE actions",
+            "description" : "Required and non-empty for EXPORT and COMPLETE actions; must not contain duplicate values",
             "items" : {
               "type" : "string"
             }

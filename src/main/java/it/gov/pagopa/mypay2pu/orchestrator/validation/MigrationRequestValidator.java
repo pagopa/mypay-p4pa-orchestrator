@@ -52,6 +52,10 @@ public class MigrationRequestValidator {
       throw new InvalidValueException("INVALID_MIGRATION_REQUEST", "orchestrationMode is required");
     }
     validateAction(request);
+    if (request.getIpaCodes() != null
+      && new HashSet<>(request.getIpaCodes()).size() != request.getIpaCodes().size()) {
+      throw new InvalidValueException("INVALID_MIGRATION_REQUEST", "ipaCodes must not contain duplicates");
+    }
     validateOrchestrationMode(request);
   }
 
