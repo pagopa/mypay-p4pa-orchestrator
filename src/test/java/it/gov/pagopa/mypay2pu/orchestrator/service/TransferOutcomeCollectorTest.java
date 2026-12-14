@@ -292,6 +292,62 @@ class TransferOutcomeCollectorTest {
   }
 
   @Test
+  void givenFinalDetailsLookupFailureWhenCollectThenFinalizesEmptySnapshotAndRethrowsOriginal() {
+    MigrationFileExecution failed = file(FAILED);
+    MigrationFileExecution pending = file(WAITING_PU);
+    Uploads error = upload(UploadsStatusEnum.ERROR);
+    ResourceAccessException cause = new ResourceAccessException("Final PU details unavailable");
+    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(error);
+    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenThrow(cause);
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, List.of())).thenReturn(failed);
+    expectFailure("TRANSFER_OUTCOME_ERROR", cause.getMessage());
+    TransferOutcomeCollector collector = collector(1, NOW);
+
+    ResourceAccessException failure = assertThrows(ResourceAccessException.class,
+      () -> collector.collect(pending));
+
+    assertSame(cause, failure);
+    verify(puMigrationServiceMock).getMigrationUpload(42L);
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, error, List.of());
+    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
+    verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", cause.getMessage());
+  }
+
+  @Test
+  void givenFinalDetailsPersistenceFailureWhenCollectThenSuppressesFallbackFailure() {
+    MigrationFileExecution failed = file(FAILED);
+    MigrationFileExecution pending = file(WAITING_PU);
+    Uploads error = upload(UploadsStatusEnum.ERROR);
+    List<UploadDetails> details = List.of(
+      new UploadDetails().uploadId(42L).uploadDetailId(43L).fileName("IPA_TEST_2-organizations.csv")
+        .status(IngestionFlowFileStatus.COMPLETED)
+    );
+    ResourceAccessException cause = new ResourceAccessException("Final PU details could not be persisted");
+    IllegalStateException fallbackFailure = new IllegalStateException("Fallback finalization failed");
+    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(error);
+    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(details);
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, List.of())).thenReturn(failed);
+    doThrow(cause).when(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
+    doThrow(fallbackFailure).when(transferOutcomeServiceMock)
+      .finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
+    expectFailure("TRANSFER_OUTCOME_ERROR", cause.getMessage());
+    TransferOutcomeCollector collector = collector(1, NOW);
+
+    ResourceAccessException failure = assertThrows(ResourceAccessException.class,
+      () -> collector.collect(pending));
+
+    assertSame(cause, failure);
+    assertArrayEquals(new Throwable[]{fallbackFailure}, failure.getSuppressed());
+    verify(puMigrationServiceMock).getMigrationUpload(42L);
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, error, List.of());
+    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
+    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
+    verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", cause.getMessage());
+  }
+
+  @Test
   void givenDifferentUploadResponseWhenCollectThenRejectsBeforeFetchingDetails() {
     MigrationFileExecution pending = file(WAITING_PU);
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(upload(UploadsStatusEnum.COMPLETED).uploadId(43L));

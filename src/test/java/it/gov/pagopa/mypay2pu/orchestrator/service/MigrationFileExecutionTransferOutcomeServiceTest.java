@@ -486,6 +486,20 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
+  void givenNoExistingDetailsWhenRecordTransferOutcomeThenPersistsFileWithoutSavingDetails() {
+    prepare(List.of());
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+
+    MigrationFileExecution result =
+      service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.UPLOADED), List.of());
+
+    assertSame(file, result);
+    assertEquals(WAITING_PU, file.getStatus());
+    verifyReads();
+    verify(fileRepositoryMock).save(file);
+  }
+
+  @Test
   void givenTerminalFileWhenFinalizingDetailsThenUpdatesChildrenThatBecameFinal() {
     file.setStatus(FAILED);
     MigrationFileExecutionDetail received = exportedDetail();
@@ -494,17 +508,79 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     MigrationFileExecutionDetail completed = exportedDetail("IPA_TEST_4-organizations.csv");
     completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
     completed.setUploadDetailId(124L);
+    completed.setNumTotalRows(8L);
+    completed.setNumCorrectlyImportedRows(8L);
     prepare(List.of(received, missing, completed));
 
     service.finalizeTerminalTransferOutcomeDetails(FILE_ID,
-      List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)));
+      List.of(
+        detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L),
+        detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)
+          .fileName(completed.getFileName()).uploadDetailId(124L)
+      ));
 
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, received.getStatus());
     assertEquals(10L, received.getNumTotalRows());
     assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, missing.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
+    assertEquals(8L, completed.getNumTotalRows());
     verifyReads();
     verify(detailRepositoryMock).saveAll(List.of(received, missing));
+  }
+
+  @Test
+  void givenChildStillProcessingWhenFinalizeTerminalTransferOutcomeDetailsThenMarksItFailed() {
+    file.setStatus(FAILED);
+    MigrationFileExecutionDetail waiting = exportedDetail();
+    prepare(List.of(waiting));
+
+    service.finalizeTerminalTransferOutcomeDetails(FILE_ID,
+      List.of(detail(IngestionFlowFileStatus.PROCESSING, 10L, 3L)));
+
+    assertEquals(123L, waiting.getUploadDetailId());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, waiting.getStatus());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(waiting));
+  }
+
+  @Test
+  void givenNonterminalFileWhenFinalizeTerminalTransferOutcomeDetailsThenRejects() {
+    when(fileRepositoryMock.findById(FILE_ID)).thenReturn(Optional.of(file));
+
+    ConflictException failure = assertThrows(ConflictException.class,
+      () -> service.finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of()));
+
+    assertEquals("TRANSFER_OUTCOME_CONFLICT", failure.getCode());
+    verify(fileRepositoryMock).findById(FILE_ID);
+  }
+
+  @Test
+  void givenNoWaitingDetailsWhenFinalizeTerminalTransferOutcomeDetailsThenDoesNotPersist() {
+    file.setStatus(FAILED);
+    MigrationFileExecutionDetail completed = exportedDetail();
+    completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
+    prepare(List.of(completed));
+
+    service.finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
+
+    verifyReads();
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
+  }
+
+  @ParameterizedTest
+  @NullAndEmptySource
+  void givenNullOrEmptySnapshotWhenFinalizeTerminalTransferOutcomeDetailsThenMarksMissingDetail(
+    List<UploadDetails> snapshot
+  ) {
+    file.setStatus(FAILED);
+    MigrationFileExecutionDetail waiting = exportedDetail();
+    prepare(List.of(waiting));
+
+    service.finalizeTerminalTransferOutcomeDetails(FILE_ID, snapshot);
+
+    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, waiting.getStatus());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(waiting));
   }
 
   @Test
