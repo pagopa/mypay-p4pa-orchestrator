@@ -97,8 +97,9 @@ class TransferOutcomeCollectorTest {
 
     verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
     verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
+    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
   }
 
   @ParameterizedTest
@@ -117,8 +118,9 @@ class TransferOutcomeCollectorTest {
 
     verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
     verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
+    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
   }
 
   @ParameterizedTest
@@ -182,9 +184,10 @@ class TransferOutcomeCollectorTest {
 
     verify(discardFileServiceMock).downloadDiscardFiles(completed);
     verify(puMigrationServiceMock, times(2)).getMigrationUpload(42L);
-    verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
+    verify(puMigrationServiceMock, times(3)).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, processing, details);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, done, details);
+    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
   }
 
   @Test
@@ -213,8 +216,9 @@ class TransferOutcomeCollectorTest {
 
     verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
     verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
+    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
   }
 
   @ParameterizedTest
@@ -246,6 +250,9 @@ class TransferOutcomeCollectorTest {
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, List.of());
     if (status == UploadsStatusEnum.PROCESSING) {
       order.verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", timeoutMessage);
+    } else {
+      order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+      order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
     }
   }
 
@@ -556,6 +563,8 @@ class TransferOutcomeCollectorTest {
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, details);
+    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
     order.verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
   }
 
@@ -574,6 +583,8 @@ class TransferOutcomeCollectorTest {
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, details);
+    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
     order.verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
   }
 
@@ -667,10 +678,8 @@ class TransferOutcomeCollectorTest {
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, details);
-    if (status == FAILED) {
-      order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-      order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
-    }
+    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
     order.verify(discardFileServiceMock).downloadDiscardFiles(outcome);
   }
 
@@ -702,10 +711,8 @@ class TransferOutcomeCollectorTest {
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, List.of());
-    if (status == FAILED) {
-      order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-      order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
-    }
+    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
     order.verify(discardFileServiceMock).downloadDiscardFiles(outcome);
   }
 

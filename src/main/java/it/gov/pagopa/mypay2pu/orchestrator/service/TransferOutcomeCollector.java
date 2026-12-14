@@ -81,9 +81,7 @@ public class TransferOutcomeCollector {
         ? puMigrationService.getMigrationUploadDetails(file.getUploadId()) : List.of();
       MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
       if (validator.isCompleted(updated)) {
-        if (updated.getStatus() == FAILED) {
-          finalizeTerminalTransferOutcomeDetails(updated);
-        }
+        finalizeTerminalTransferOutcomeDetails(updated);
         return updated;
       }
       Duration remaining = checkDeadline(deadline, file);
