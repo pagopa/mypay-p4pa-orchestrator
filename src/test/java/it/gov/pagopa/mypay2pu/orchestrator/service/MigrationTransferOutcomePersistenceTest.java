@@ -114,10 +114,12 @@ class MigrationTransferOutcomePersistenceTest {
     createFile();
     MigrationFileExecution persisted = fileRepository.findById(fileId).orElseThrow();
 
-    MigrationFileExecution result = service.findRequiredByMigrationIdAndFileType(persisted.getMigrationId(), MigrationFileType.ORGANIZATIONS);
+    List<MigrationFileExecution> results =
+      service.findRequiredByMigrationIdAndFileType(persisted.getMigrationId(), MigrationFileType.ORGANIZATIONS);
 
-    assertEquals(fileId, result.getId());
-    assertEquals(MigrationFileExecutionStatus.WAITING_PU, result.getStatus());
+    assertEquals(1, results.size());
+    assertEquals(fileId, results.getFirst().getId());
+    assertEquals(MigrationFileExecutionStatus.WAITING_PU, results.getFirst().getStatus());
   }
 
   @ParameterizedTest

@@ -63,6 +63,7 @@ import static org.mockito.Mockito.when;
 class AbstractMigrationExportOperationTest {
 
   private static final UUID MIGRATION_ID = UUID.randomUUID();
+  private static final UUID FILE_EXECUTION_ID = UUID.randomUUID();
   private static final MigrationFileType FILE_TYPE = MigrationFileType.DEBT_POSITIONS_TYPE;
   private static final String EXTRACTION_ID = "extract-123";
   private static final String EXTRACTOR_ERROR = "EXTRACTOR_ERROR";
@@ -111,14 +112,13 @@ class AbstractMigrationExportOperationTest {
     InOrder calls = inOrder(migrationFileExecutionServiceMock, extractorServiceMock);
     calls.verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     calls.verify(migrationFileExecutionServiceMock).markExporting(
-      eq(MIGRATION_ID), eq(FILE_TYPE), isA(LocalDateTime.class)
+      eq(FILE_EXECUTION_ID), isA(LocalDateTime.class)
     );
     calls.verify(extractorServiceMock).createExtraction(EXTRACTION_REQUEST);
-    calls.verify(migrationFileExecutionServiceMock).recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, EXTRACTION_ID);
+    calls.verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
     calls.verify(extractorServiceMock, times(3)).getExtractionStatus(EXTRACTION_ID);
     calls.verify(migrationFileExecutionServiceMock).markExported(
-      MIGRATION_ID,
-      FILE_TYPE,
+      FILE_EXECUTION_ID,
       archives,
       COMPLETED_AT
     );
@@ -142,11 +142,11 @@ class AbstractMigrationExportOperationTest {
     operation.execute(request);
 
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
-    verify(migrationFileExecutionServiceMock).markExporting(eq(MIGRATION_ID), eq(FILE_TYPE), isA(LocalDateTime.class));
+    verify(migrationFileExecutionServiceMock).markExporting(eq(FILE_EXECUTION_ID), isA(LocalDateTime.class));
     verify(extractorServiceMock).createExtraction(expected);
-    verify(migrationFileExecutionServiceMock).recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, EXTRACTION_ID);
+    verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(MIGRATION_ID, FILE_TYPE, List.of(), COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
   }
 
   @Test
@@ -166,11 +166,11 @@ class AbstractMigrationExportOperationTest {
     operation.execute(request);
 
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
-    verify(migrationFileExecutionServiceMock).markExporting(eq(MIGRATION_ID), eq(FILE_TYPE), isA(LocalDateTime.class));
+    verify(migrationFileExecutionServiceMock).markExporting(eq(FILE_EXECUTION_ID), isA(LocalDateTime.class));
     verify(extractorServiceMock).createExtraction(expected);
-    verify(migrationFileExecutionServiceMock).recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, EXTRACTION_ID);
+    verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(MIGRATION_ID, FILE_TYPE, List.of(), COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
   }
 
   @ParameterizedTest
@@ -183,9 +183,9 @@ class AbstractMigrationExportOperationTest {
 
     assertEquals("Resolved extraction period is required", failure.getMessage());
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
-    verify(migrationFileExecutionServiceMock).markExporting(eq(MIGRATION_ID), eq(FILE_TYPE), isA(LocalDateTime.class));
+    verify(migrationFileExecutionServiceMock).markExporting(eq(FILE_EXECUTION_ID), isA(LocalDateTime.class));
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, EXTRACTOR_ERROR, failure.getMessage());
+      FILE_EXECUTION_ID, EXTRACTOR_ERROR, failure.getMessage());
   }
 
   @ParameterizedTest
@@ -204,11 +204,11 @@ class AbstractMigrationExportOperationTest {
     operation.execute(request);
 
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
-    verify(migrationFileExecutionServiceMock).markExporting(eq(MIGRATION_ID), eq(FILE_TYPE), isA(LocalDateTime.class));
+    verify(migrationFileExecutionServiceMock).markExporting(eq(FILE_EXECUTION_ID), isA(LocalDateTime.class));
     verify(extractorServiceMock).createExtraction(expected);
-    verify(migrationFileExecutionServiceMock).recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, EXTRACTION_ID);
+    verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(MIGRATION_ID, FILE_TYPE, List.of(), COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
   }
 
   @Test
@@ -249,7 +249,7 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
     verify(migrationFileExecutionServiceMock).markExported(
-      MIGRATION_ID, FILE_TYPE, List.of(), COMPLETED_AT
+      FILE_EXECUTION_ID, List.of(), COMPLETED_AT
     );
   }
 
@@ -282,11 +282,11 @@ class AbstractMigrationExportOperationTest {
     assertEquals("Extractor returned an invalid accepted extraction ID", failure.getMessage());
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(migrationFileExecutionServiceMock).markExporting(
-      eq(MIGRATION_ID), eq(FILE_TYPE), isA(LocalDateTime.class)
+      eq(FILE_EXECUTION_ID), isA(LocalDateTime.class)
     );
     verify(extractorServiceMock).createExtraction(EXTRACTION_REQUEST);
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, EXTRACTOR_ERROR, failure.getMessage()
+      FILE_EXECUTION_ID, EXTRACTOR_ERROR, failure.getMessage()
     );
   }
 
@@ -305,11 +305,11 @@ class AbstractMigrationExportOperationTest {
 
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(migrationFileExecutionServiceMock).markExporting(
-      eq(MIGRATION_ID), eq(FILE_TYPE), isA(LocalDateTime.class)
+      eq(FILE_EXECUTION_ID), isA(LocalDateTime.class)
     );
     verify(extractorServiceMock).createExtraction(EXTRACTION_REQUEST);
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, EXTRACTOR_ERROR, failure.getMessage()
+      FILE_EXECUTION_ID, EXTRACTOR_ERROR, failure.getMessage()
     );
   }
 
@@ -334,8 +334,7 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID,
-      FILE_TYPE,
+      FILE_EXECUTION_ID,
       EXTRACTOR_ERROR,
       expectedFailureMessage == null ? failure.getMessage() : expectedFailureMessage
     );
@@ -351,16 +350,16 @@ class AbstractMigrationExportOperationTest {
     InvalidValueException failure = new InvalidValueException(
       "EXTRACTOR_INVALID_FILE_DETAILS", "Extractor returned an invalid archive list"
     );
-    when(migrationFileExecutionServiceMock.markExported(MIGRATION_ID, FILE_TYPE, null, COMPLETED_AT))
+    when(migrationFileExecutionServiceMock.markExported(FILE_EXECUTION_ID, null, COMPLETED_AT))
       .thenThrow(failure);
 
     assertSame(failure, assertThrows(InvalidValueException.class, () -> operation.execute(request)));
 
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(MIGRATION_ID, FILE_TYPE, null, COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, null, COMPLETED_AT);
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, EXTRACTOR_ERROR, failure.getMessage()
+      FILE_EXECUTION_ID, EXTRACTOR_ERROR, failure.getMessage()
     );
   }
 
@@ -380,7 +379,7 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, EXTRACTOR_ERROR, failure.getMessage()
+      FILE_EXECUTION_ID, EXTRACTOR_ERROR, failure.getMessage()
     );
   }
 
@@ -447,8 +446,7 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID,
-      FILE_TYPE,
+      FILE_EXECUTION_ID,
       EXTRACTOR_ERROR,
       "Interrupted while waiting for extraction " + EXTRACTION_ID
     );
@@ -465,7 +463,7 @@ class AbstractMigrationExportOperationTest {
     givenFileExecution(MigrationFileExecutionStatus.EXPORTING, EXTRACTION_ID);
     when(extractorServiceMock.getExtractionStatus(EXTRACTION_ID)).thenThrow(failure);
     doThrow(persistenceFailure).when(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, EXTRACTOR_ERROR, IllegalArgumentException.class.getSimpleName()
+      FILE_EXECUTION_ID, EXTRACTOR_ERROR, IllegalArgumentException.class.getSimpleName()
     );
 
     IllegalArgumentException thrown = assertThrows(
@@ -478,7 +476,7 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, EXTRACTOR_ERROR, IllegalArgumentException.class.getSimpleName()
+      FILE_EXECUTION_ID, EXTRACTOR_ERROR, IllegalArgumentException.class.getSimpleName()
     );
   }
 
@@ -544,6 +542,7 @@ class AbstractMigrationExportOperationTest {
   private void givenFileExecution(MigrationFileExecutionStatus status, String extractionId) {
     when(migrationFileExecutionServiceMock.ensurePending(MIGRATION_ID, FILE_TYPE))
       .thenReturn(MigrationFileExecution.builder()
+        .id(FILE_EXECUTION_ID)
         .migrationId(MIGRATION_ID)
         .fileType(FILE_TYPE)
         .status(status)

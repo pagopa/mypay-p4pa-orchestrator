@@ -27,14 +27,12 @@ public interface MigrationFileExecutionRepository extends JpaRepository<Migratio
     update MigrationFileExecution fileExecution
     set fileExecution.status = it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.TRANSFERING,
         fileExecution.uploadStartedAt = :startedAt
-    where fileExecution.migrationId = :migrationId
-      and fileExecution.fileType = :fileType
+    where fileExecution.id = :fileExecutionId
       and fileExecution.status = it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.EXPORTED
       and fileExecution.uploadId is null
     """)
   int claimTransfer(
-    @Param("migrationId") UUID migrationId,
-    @Param("fileType") MigrationFileType fileType,
+    @Param("fileExecutionId") UUID fileExecutionId,
     @Param("startedAt") LocalDateTime startedAt
   );
 }

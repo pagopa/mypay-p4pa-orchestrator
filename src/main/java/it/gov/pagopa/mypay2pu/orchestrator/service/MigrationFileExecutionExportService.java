@@ -1,7 +1,6 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ArchiveFile;
-import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
@@ -38,8 +37,8 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
   /**
    * Starts export once and records the extraction start time.
    */
-  public MigrationFileExecution markExporting(UUID migrationId, MigrationFileType fileType, LocalDateTime startedAt) {
-    return update(migrationId, fileType, fileExecution -> {
+  public MigrationFileExecution markExporting(UUID fileExecutionId, LocalDateTime startedAt) {
+    return update(fileExecutionId, fileExecution -> {
       validator.validateMarkExporting(fileExecution);
       fileExecution.setStatus(MigrationFileExecutionStatus.EXPORTING);
       fileExecution.setExtractionStartedAt(startedAt);
@@ -49,9 +48,9 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
   /**
    * Records the accepted Extractor job ID without treating acceptance as completion.
    */
-  public MigrationFileExecution recordExtractionAccepted(UUID migrationId, MigrationFileType fileType, String extractionId) {
+  public MigrationFileExecution recordExtractionAccepted(UUID fileExecutionId, String extractionId) {
     validator.validateAcceptedExtractionId(extractionId);
-    return update(migrationId, fileType, fileExecution -> {
+    return update(fileExecutionId, fileExecution -> {
       validator.validateRecordExtractionAccepted(fileExecution, extractionId);
       fileExecution.setExtractionId(extractionId);
     });
@@ -61,13 +60,12 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
    * Atomically records extracted file details and completion without duplicating an already exported result.
    */
   @Transactional
-  public MigrationFileExecution markExported(UUID migrationId,
-                                            MigrationFileType fileType,
+  public MigrationFileExecution markExported(UUID fileExecutionId,
                                             List<ArchiveFile> archives,
                                             LocalDateTime completedAt) {
     validator.validateArchiveFiles(archives);
     String filePath = archives.stream().map(archive -> archive.getName().trim()).collect(Collectors.joining(","));
-    return update(migrationId, fileType, fileExecution -> {
+    return update(fileExecutionId, fileExecution -> {
       validator.validateMarkExported(fileExecution, filePath, completedAt);
       if (fileExecution.getStatus() != MigrationFileExecutionStatus.EXPORTED) {
         detailRepository.saveAll(detailMapper.toMigrationFileExecutionDetails(fileExecution.getId(), archives));
@@ -81,11 +79,10 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
   /**
    * Records extraction failure details, not Transfer or PU errors.
    */
-  public MigrationFileExecution markExtractionFailed(UUID migrationId,
-                                                    MigrationFileType fileType,
+  public MigrationFileExecution markExtractionFailed(UUID fileExecutionId,
                                                     String errorCode,
                                                     String errorMessage) {
-    return update(migrationId, fileType, fileExecution -> {
+    return update(fileExecutionId, fileExecution -> {
       validator.validateMarkExtractionFailed(fileExecution, errorCode, errorMessage);
       fileExecution.setStatus(MigrationFileExecutionStatus.FAILED);
       fileExecution.setExtractionErrorCode(errorCode);
