@@ -95,8 +95,7 @@ public class MigrationActionExecutor {
     );
     if (execution.getAction() != MigrationAction.EXPORT) {
       try {
-        execution.setFileTypeCountCompleted((int) selectedFiles(execution).stream()
-          .filter(migrationStatusResolver::isSuccessfulFile).count());
+        execution.setFileTypeCountCompleted(migrationStatusResolver.countSuccessfulFileTypes(selectedFiles(execution)));
       } catch (DataAccessException counterFailure) {
         failure.addSuppressed(counterFailure);
       }
@@ -110,7 +109,7 @@ public class MigrationActionExecutor {
 
   private void applyTransferOutcome(MigrationExecution execution) {
     List<MigrationFileExecution> selected = selectedFiles(execution);
-    execution.setFileTypeCountCompleted((int) selected.stream().filter(migrationStatusResolver::isSuccessfulFile).count());
+    execution.setFileTypeCountCompleted(migrationStatusResolver.countSuccessfulFileTypes(selected));
     for (MigrationFileExecution file : selected) {
       if (file.getStatus() == MigrationFileExecutionStatus.FAILED) {
         throw new ConflictException(

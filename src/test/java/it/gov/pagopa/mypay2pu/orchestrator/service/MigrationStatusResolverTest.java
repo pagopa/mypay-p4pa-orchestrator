@@ -11,10 +11,12 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MigrationStatusResolverTest {
 
@@ -42,6 +44,34 @@ class MigrationStatusResolverTest {
       file(MigrationFileType.ORG_SIL_SERVICES, MigrationFileExecutionStatus.WARNING)));
 
     assertEquals(MigrationExecutionStatus.WARNING, result);
+  }
+
+  @Test
+  void givenMultipleExecutionsPerTypeWhenResolveTransferStatusThenAggregatesAllExecutions() {
+    MigrationExecution execution = execution(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES);
+    List<MigrationFileExecution> files = List.of(
+      file(MigrationFileType.ORGANIZATIONS, MigrationFileExecutionStatus.COMPLETED),
+      file(MigrationFileType.ORGANIZATIONS, MigrationFileExecutionStatus.WARNING),
+      file(MigrationFileType.ORG_SIL_SERVICES, MigrationFileExecutionStatus.COMPLETED));
+
+    assertTrue(resolver.hasAllSelectedFiles(execution, files));
+    assertEquals(MigrationExecutionStatus.WARNING, resolver.resolveTransferStatus(execution, files));
+    assertEquals(2, resolver.countSuccessfulFileTypes(files));
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = MigrationFileExecutionStatus.class, names = {"WAITING_PU", "FAILED"})
+  void givenUnsuccessfulExecutionWhenCountSuccessfulFileTypesThenExcludesItsType(MigrationFileExecutionStatus status) {
+    MigrationExecution execution = execution(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES);
+    List<MigrationFileExecution> files = List.of(
+      file(MigrationFileType.ORGANIZATIONS, MigrationFileExecutionStatus.COMPLETED),
+      file(MigrationFileType.ORGANIZATIONS, status),
+      file(MigrationFileType.ORG_SIL_SERVICES, MigrationFileExecutionStatus.WARNING));
+
+    assertEquals(1, resolver.countSuccessfulFileTypes(files));
+    assertEquals(status == MigrationFileExecutionStatus.FAILED
+      ? MigrationExecutionStatus.FAILED : MigrationExecutionStatus.RUNNING,
+      resolver.resolveTransferStatus(execution, files));
   }
 
   @ParameterizedTest

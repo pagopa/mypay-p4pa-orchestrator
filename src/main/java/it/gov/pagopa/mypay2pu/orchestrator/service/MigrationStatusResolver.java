@@ -31,8 +31,17 @@ public class MigrationStatusResolver {
 
   public boolean hasAllSelectedFiles(MigrationExecution execution, List<MigrationFileExecution> files) {
     Set<MigrationFileType> fileTypes = files.stream().map(MigrationFileExecution::getFileType).collect(Collectors.toSet());
-    return !files.isEmpty() && execution.getFileTypes().size() == files.size()
-      && fileTypes.size() == files.size() && fileTypes.containsAll(execution.getFileTypes());
+    Set<MigrationFileType> selectedTypes = Set.copyOf(execution.getFileTypes());
+    return !files.isEmpty() && selectedTypes.size() == execution.getFileTypes().size()
+      && fileTypes.equals(selectedTypes);
+  }
+
+  public int countSuccessfulFileTypes(List<MigrationFileExecution> files) {
+    return (int) files.stream()
+      .collect(Collectors.groupingBy(MigrationFileExecution::getFileType))
+      .values().stream()
+      .filter(executions -> executions.stream().allMatch(this::isSuccessfulFile))
+      .count();
   }
 
   public boolean isSuccessfulFile(MigrationFileExecution file) {
