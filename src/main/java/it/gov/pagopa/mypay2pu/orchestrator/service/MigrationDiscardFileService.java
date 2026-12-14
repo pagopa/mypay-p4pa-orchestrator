@@ -8,7 +8,6 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
-import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,18 +30,15 @@ public class MigrationDiscardFileService {
 
   private final PuMigrationService puMigrationService;
   private final ZipFileService zipFileService;
-  private final MigrationFileExecutionRepository migrationFileExecutionRepository;
   private final Path tmpFolder;
   private final Path extractorOutputPath;
 
   public MigrationDiscardFileService(PuMigrationService puMigrationService,
                                      ZipFileService zipFileService,
-                                     MigrationFileExecutionRepository migrationFileExecutionRepository,
                                      FoldersProperties foldersProperties,
                                      MigrationTransferProperties transferProperties) {
     this.puMigrationService = puMigrationService;
     this.zipFileService = zipFileService;
-    this.migrationFileExecutionRepository = migrationFileExecutionRepository;
     this.tmpFolder = Path.of(foldersProperties.tmp()).toAbsolutePath().normalize();
     try {
       Files.createDirectories(tmpFolder);
@@ -80,13 +76,10 @@ public class MigrationDiscardFileService {
   }
 
   /** Resolves a local discard CSV for its source detail. */
-  public Path retrieveFile(MigrationFileExecutionDetail detail) {
-    MigrationFileExecution file = migrationFileExecutionRepository.findById(detail.getMigrationFileExecutionId())
-      .orElseThrow(() -> new NotFoundException("MIGRATION_FILE_EXECUTION_NOT_FOUND",
-        "Source file execution does not exist for detail " + detail.getId()));
-    log.debug("Retrieving discard file for detail {}", detail.getId());
+  public Path retrieveFile(MigrationFileExecution migrationFileExecution, MigrationFileExecutionDetail detail) {
+    log.debug("Retrieving discard migrationFileExecution for detail {}", detail.getId());
     try {
-      Path discardDirectory = resolveDiscardDirectory(file.getExtractionId());
+      Path discardDirectory = resolveDiscardDirectory(migrationFileExecution.getExtractionId());
       Path discardFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
       validateDiscardFile(detail, discardDirectory, discardFile);
       return discardFile;
@@ -95,9 +88,9 @@ public class MigrationDiscardFileService {
         "Invalid discard path for detail " + detail.getId());
     } catch (NoSuchFileException failure) {
       throw new NotFoundException("MIGRATION_DISCARD_FILE_NOT_FOUND",
-        "Local discard file does not exist for detail " + detail.getId());
+        "Local discard migrationFileExecution does not exist for detail " + detail.getId());
     } catch (IOException failure) {
-      throw new InvalidFileException("Cannot resolve discard file for detail " + detail.getId(), failure);
+      throw new InvalidFileException("Cannot resolve discard migrationFileExecution for detail " + detail.getId(), failure);
     }
   }
 

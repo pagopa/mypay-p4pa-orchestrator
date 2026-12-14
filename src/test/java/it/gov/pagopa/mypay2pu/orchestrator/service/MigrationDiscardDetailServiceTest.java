@@ -50,35 +50,24 @@ class MigrationDiscardDetailServiceTest {
   }
 
   @Test
-  void givenSeparatePartialDetailsWhenFindDiscardDetailsThenPreservesSourceAndOrder() {
+  void givenSeparateSourceExecutionsWhenFindSourceExecutionsThenPreservesOrder() {
     UUID secondFileId = UUID.fromString("d97aa8b7-2544-4a95-9596-a6b80672f555");
     MigrationFileExecution first = file(FILE_ID, MigrationFileExecutionStatus.WARNING);
     MigrationFileExecution second = file(secondFileId, MigrationFileExecutionStatus.FAILED);
-    MigrationFileExecutionDetail firstDetail = detail(FILE_ID, "IPA", "first.csv");
-    MigrationFileExecutionDetail secondDetail = detail(secondFileId, "IPA", "second.csv");
     when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, TYPE))
       .thenReturn(List.of(first, second));
-    when(detailRepositoryMock.findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
-      FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL)).thenReturn(List.of(firstDetail));
-    when(detailRepositoryMock.findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
-      secondFileId, MigrationFileExecutionDetailStatus.PARTIAL)).thenReturn(List.of(secondDetail));
 
-    assertEquals(List.of(firstDetail, secondDetail),
-      service.findDiscardDetails(PARENT_ID, TYPE));
+    assertEquals(List.of(first, second), service.findSourceExecutions(PARENT_ID, TYPE));
 
     verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, TYPE);
-    verify(detailRepositoryMock).findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
-      FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL);
-    verify(detailRepositoryMock).findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
-      secondFileId, MigrationFileExecutionDetailStatus.PARTIAL);
   }
 
   @Test
-  void givenNoSourceFilesWhenFindDiscardDetailsThenReturnsEmpty() {
+  void givenNoSourceFilesWhenFindSourceExecutionsThenReturnsEmpty() {
     when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, TYPE))
       .thenReturn(List.of());
 
-    assertTrue(service.findDiscardDetails(PARENT_ID, TYPE).isEmpty());
+    assertTrue(service.findSourceExecutions(PARENT_ID, TYPE).isEmpty());
 
     verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, TYPE);
   }
@@ -87,46 +76,39 @@ class MigrationDiscardDetailServiceTest {
   @EnumSource(value = MigrationFileExecutionStatus.class, mode = EnumSource.Mode.EXCLUDE,
     names = {"COMPLETED", "WARNING", "FAILED"})
   void givenNonFinalSourceWhenFindDiscardDetailsThenFails(MigrationFileExecutionStatus status) {
-    when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, TYPE))
-      .thenReturn(List.of(file(FILE_ID, status)));
+    MigrationFileExecution source = file(FILE_ID, status);
 
     InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> service.findDiscardDetails(PARENT_ID, TYPE));
+      () -> service.findDiscardDetails(source));
 
     assertEquals("MIGRATION_DISCARD_SOURCE_NOT_FINAL", failure.getCode());
-    verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, TYPE);
   }
 
-  @ParameterizedTest
-  @EnumSource(value = MigrationFileType.class, names = {"ORGANIZATIONS", "DEBT_POSITIONS"})
-  void givenMissingDiscardReferenceWhenFindDiscardDetailsThenThrowsNotFound(MigrationFileType type) {
-    when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, type))
-      .thenReturn(List.of(file(FILE_ID, MigrationFileExecutionStatus.WARNING)));
+  @Test
+  void givenMissingDiscardReferenceWhenFindDiscardDetailsThenThrowsNotFound() {
+    MigrationFileExecution source = file(FILE_ID, MigrationFileExecutionStatus.WARNING);
     when(detailRepositoryMock.findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
       FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL)).thenReturn(List.of(detail(FILE_ID, "IPA", " ")));
 
     NotFoundException failure = assertThrows(NotFoundException.class,
-      () -> service.findDiscardDetails(PARENT_ID, type));
+      () -> service.findDiscardDetails(source));
 
     assertEquals("MIGRATION_DISCARD_FILE_NOT_FOUND", failure.getCode());
-    verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, type);
     verify(detailRepositoryMock).findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
       FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL);
   }
 
   @ParameterizedTest
-  @EnumSource(value = MigrationFileType.class, names = {"ORGANIZATIONS", "DEBT_POSITIONS"})
-  void givenDetailWithoutIpaWhenFindDiscardDetailsThenRetainsDetail(MigrationFileType type) {
-    MigrationFileExecutionDetail detail = detail(FILE_ID, null, "discard.csv");
-    MigrationFileExecution source = file(FILE_ID, MigrationFileExecutionStatus.WARNING);
-    when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, type))
-      .thenReturn(List.of(source));
+  @EnumSource(value = MigrationFileExecutionStatus.class, names = {"COMPLETED", "WARNING", "FAILED"})
+  void givenDetailWithoutIpaWhenFindDiscardDetailsThenRetainsDetail(MigrationFileExecutionStatus status) {
+    MigrationFileExecutionDetail first = detail(FILE_ID, null, "first.csv");
+    MigrationFileExecutionDetail second = detail(FILE_ID, "IPA", "second.csv");
+    MigrationFileExecution source = file(FILE_ID, status);
     when(detailRepositoryMock.findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
-      FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL)).thenReturn(List.of(detail));
+      FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL)).thenReturn(List.of(first, second));
 
-    assertEquals(List.of(detail), service.findDiscardDetails(PARENT_ID, type));
+    assertEquals(List.of(first, second), service.findDiscardDetails(source));
 
-    verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(PARENT_ID, type);
     verify(detailRepositoryMock).findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
       FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL);
   }

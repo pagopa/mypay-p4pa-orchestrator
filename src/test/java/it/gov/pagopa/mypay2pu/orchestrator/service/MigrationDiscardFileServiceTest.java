@@ -8,7 +8,6 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
-import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,7 +16,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -40,7 +38,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -53,7 +50,6 @@ class MigrationDiscardFileServiceTest {
   private static final String CONTENT = "logicalKey;error\nkey-1;Invalid row\n";
 
   @Mock private PuMigrationService puMigrationServiceMock;
-  @Mock private MigrationFileExecutionRepository fileRepositoryMock;
   @TempDir private Path testDirectory;
 
   private Path tmpFolder;
@@ -66,7 +62,6 @@ class MigrationDiscardFileServiceTest {
     tmpFolder = testDirectory.resolve("tmp");
     extractorOutputPath = Files.createDirectory(testDirectory.resolve("extractor-output"));
     service = new MigrationDiscardFileService(puMigrationServiceMock, new ZipFileService(10, 4096, 100),
-      fileRepositoryMock,
       new FoldersProperties(tmpFolder.toString()),
       new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())));
     sourceExecution = file(42L);
@@ -74,21 +69,19 @@ class MigrationDiscardFileServiceTest {
 
   @AfterEach
   void verifyMocks() {
-    verifyNoMoreInteractions(puMigrationServiceMock, fileRepositoryMock);
+    verifyNoMoreInteractions(puMigrationServiceMock);
   }
 
   @Test
   void givenArchiveWhenDownloadDiscardFilesThenUnzipsIntoExtractionDiscardsDirectory() throws IOException {
     when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("nested/errors.csv", CONTENT));
-    stubSource();
 
     List<Path> result = service.downloadDiscardFiles(file(42L));
 
     Path discard = discardDirectory().resolve("nested").resolve("errors.csv");
     assertEquals(List.of(discard), result);
     assertEquals(CONTENT, Files.readString(discard, StandardCharsets.UTF_8));
-    assertEquals(discard, service.retrieveFile(detail(Path.of("nested", "errors.csv").toString())));
-    verify(fileRepositoryMock).findById(FILE_ID);
+    assertEquals(discard, service.retrieveFile(sourceExecution, detail(Path.of("nested", "errors.csv").toString())));
     assertTrue(Files.isDirectory(discardDirectory()));
     assertTmpDirectoryIsEmpty();
   }
@@ -191,25 +184,13 @@ class MigrationDiscardFileServiceTest {
     assertTmpDirectoryIsEmpty();
   }
 
-  @Test
-  void givenMissingSourceWhenRetrieveFileThenThrowsNotFound() {
-    when(fileRepositoryMock.findById(FILE_ID)).thenReturn(Optional.empty());
-    MigrationFileExecutionDetail discardDetail = detail("discard.csv");
-
-    assertThrows(NotFoundException.class, () -> service.retrieveFile(discardDetail));
-
-    verify(fileRepositoryMock).findById(FILE_ID);
-  }
-
   @ParameterizedTest
   @ValueSource(strings = {"", " "})
   void givenMissingExtractionIdWhenRetrieveFileThenThrowsInvalidValue(String extractionId) {
     sourceExecution.setExtractionId(extractionId);
-    stubSource();
     MigrationFileExecutionDetail discardDetail = detail("discard.csv");
 
-    assertThrows(InvalidValueException.class, () -> service.retrieveFile(discardDetail));
-    verify(fileRepositoryMock).findById(FILE_ID);
+    assertThrows(InvalidValueException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
   }
 
   @Test
@@ -218,52 +199,38 @@ class MigrationDiscardFileServiceTest {
     Path discard = Files.createDirectories(extractorOutputPath.resolve("nested").resolve("extraction").resolve("discards"))
       .resolve("discard.csv");
     Files.writeString(discard, CONTENT);
-    stubSource();
     MigrationFileExecutionDetail discardDetail = detail("discard.csv");
 
-    assertEquals(discard, service.retrieveFile(discardDetail));
-    verify(fileRepositoryMock).findById(FILE_ID);
+    assertEquals(discard, service.retrieveFile(sourceExecution, discardDetail));
   }
 
   @Test
   void givenDiscardOutsideDirectoryWhenRetrieveFileThenFails() {
-    stubSource();
     MigrationFileExecutionDetail discardDetail = detail(Path.of("..", "discard.csv").toString());
 
-    assertThrows(InvalidValueException.class, () -> service.retrieveFile(discardDetail));
-    verify(fileRepositoryMock).findById(FILE_ID);
+    assertThrows(InvalidValueException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
   }
 
   @Test
   void givenAbsoluteDiscardPathWhenRetrieveFileThenFails() {
-    stubSource();
     MigrationFileExecutionDetail discardDetail = detail(testDirectory.resolve("discard.csv").toString());
 
-    assertThrows(InvalidValueException.class, () -> service.retrieveFile(discardDetail));
-    verify(fileRepositoryMock).findById(FILE_ID);
+    assertThrows(InvalidValueException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
   }
 
   @Test
   void givenMissingDiscardFileWhenRetrieveFileThenThrowsNotFound() {
-    stubSource();
     MigrationFileExecutionDetail discardDetail = detail("missing.csv");
 
-    assertThrows(NotFoundException.class, () -> service.retrieveFile(discardDetail));
-    verify(fileRepositoryMock).findById(FILE_ID);
+    assertThrows(NotFoundException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
   }
 
   @Test
   void givenDirectoryInsteadOfFileWhenRetrieveFileThenThrowsInvalidFile() throws IOException {
     Files.createDirectories(discardDirectory().resolve("directory"));
-    stubSource();
     MigrationFileExecutionDetail discardDetail = detail("directory");
 
-    assertThrows(InvalidFileException.class, () -> service.retrieveFile(discardDetail));
-    verify(fileRepositoryMock).findById(FILE_ID);
-  }
-
-  private void stubSource() {
-    when(fileRepositoryMock.findById(FILE_ID)).thenReturn(Optional.of(sourceExecution));
+    assertThrows(InvalidFileException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
   }
 
   private static MigrationFileExecutionDetail detail(String fileName) {
