@@ -90,6 +90,28 @@ class MigrationRequestValidatorTest {
     }
   }
 
+  @ParameterizedTest
+  @EnumSource(MigrationAction.class)
+  void givenDuplicateIpaCodesWhenValidateThenAcceptRequest(MigrationAction action) {
+    MigrationRequestDto request = request(action, OrchestrationMode.FULL)
+      .migrationId(UUID.randomUUID())
+      .period(new PeriodDto())
+      .ipaCodes(List.of("IPA1", "IPA2", "IPA1"));
+
+    assertDoesNotThrow(() -> validator.validate(request));
+  }
+
+  @ParameterizedTest
+  @EnumSource(MigrationAction.class)
+  void givenDistinctIpaCodesWhenValidateThenAcceptRequest(MigrationAction action) {
+    MigrationRequestDto request = request(action, OrchestrationMode.FULL)
+      .migrationId(UUID.randomUUID())
+      .period(new PeriodDto())
+      .ipaCodes(List.of("IPA1", "IPA2"));
+
+    assertDoesNotThrow(() -> validator.validate(request));
+  }
+
   @Test
   void givenExportOrCompleteWithoutFileTypesWhenValidateThenRejectRequest() {
     for (MigrationAction action : List.of(MigrationAction.EXPORT, MigrationAction.COMPLETE)) {

@@ -111,6 +111,43 @@ class OrchestrateMigrationServiceImplTest {
   }
 
   @ParameterizedTest
+  @EnumSource(MigrationAction.class)
+  void givenDuplicateIpaCodesWhenStartMigrationThenDispatchesDistinctCodesInOriginalOrder(MigrationAction action) {
+    MigrationRequestDto request = request(action).ipaCodes(List.of("IPA2", "IPA1", "IPA2", "ipa1", " IPA1 "));
+    List<String> expectedCodes = List.of("IPA2", "IPA1", "ipa1", " IPA1 ");
+    if (action == MigrationAction.TRANSFER) {
+      when(migrationExecutionRepositoryMock.findById(request.getMigrationId()))
+        .thenReturn(Optional.of(execution(request.getMigrationId())));
+    }
+    when(migrationExecutionRepositoryMock.save(isA(MigrationExecution.class))).thenAnswer(invocation -> {
+      MigrationExecution saved = invocation.getArgument(0);
+      if (action != MigrationAction.TRANSFER) {
+        assertEquals(expectedCodes, saved.getIpaCodes());
+      }
+      saved.setId(UUID.randomUUID());
+      return saved;
+    });
+    when(migrationActionExecutorMock.execute(same(request), isA(MigrationExecution.class)))
+      .thenAnswer(invocation -> {
+        assertEquals(expectedCodes, request.getIpaCodes());
+        return CompletableFuture.completedFuture(null);
+      });
+
+    service.startMigration(request);
+
+    if (action == MigrationAction.TRANSFER) {
+      verify(migrationExecutionRepositoryMock).findById(request.getMigrationId());
+    }
+    ArgumentCaptor<MigrationExecution> executionCaptor = ArgumentCaptor.forClass(MigrationExecution.class);
+    verify(migrationExecutionRepositoryMock).save(executionCaptor.capture());
+    if (action != MigrationAction.TRANSFER) {
+      assertEquals(expectedCodes, executionCaptor.getValue().getIpaCodes());
+    }
+    verify(migrationActionExecutorMock).execute(same(request), same(executionCaptor.getValue()));
+    assertEquals(expectedCodes, request.getIpaCodes());
+  }
+
+  @ParameterizedTest
   @EnumSource(value = MigrationAction.class, names = {"EXPORT", "COMPLETE"})
   void givenRejectsOnlyWithUnavailableDiscardKeysWhenStartMigrationThenRejectsBeforeSavingOrDispatching(
     MigrationAction action

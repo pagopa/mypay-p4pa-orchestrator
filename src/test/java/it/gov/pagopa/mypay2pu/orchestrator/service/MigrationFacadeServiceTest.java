@@ -6,6 +6,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationExportOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationTransferOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.operations.organizations.OrganizationsMigrationExportRejectionOnlyOperation;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,8 @@ class MigrationFacadeServiceTest {
     when(debtPositionsTransferMock.getMigrationFileType()).thenReturn(MigrationFileType.DEBT_POSITIONS);
     when(applicationContextMock.getBeansOfType(MigrationExportOperation.class)).thenReturn(Map.of(
       "organizationsExport", organizationsExportMock,
+      "organizationsRejectExport", new OrganizationsMigrationExportRejectionOnlyOperation(
+        null, null, null, new CsvService(';', '"')),
       "orgSilServicesExport", orgSilServicesExportMock,
       "debtPositionsExport", debtPositionsExportMock
     ));
