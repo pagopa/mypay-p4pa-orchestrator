@@ -76,8 +76,8 @@ public class TransferOutcomeCollector {
       checkDeadline(deadline, file);
       Uploads upload = puMigrationService.getMigrationUpload(file.getUploadId());
       validator.validateUpload(file, upload);
-      List<UploadDetails> details = shouldFetchDetails(upload.getStatus())
-        ? puMigrationService.getMigrationUploadDetails(file.getUploadId()) : List.of();
+      List<UploadDetails> details = upload.getStatus() == UploadsStatusEnum.UPLOADED
+        ? List.of() : puMigrationService.getMigrationUploadDetails(file.getUploadId());
       MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
       if (validator.isCompleted(updated)) {
         return updated;
@@ -93,12 +93,6 @@ public class TransferOutcomeCollector {
           "Interrupted while collecting transfer outcome for upload " + file.getUploadId(), failure);
       }
     }
-  }
-
-  private boolean shouldFetchDetails(UploadsStatusEnum status) {
-    return status == UploadsStatusEnum.PROCESSING
-      || status == UploadsStatusEnum.COMPLETED
-      || status == UploadsStatusEnum.ERROR;
   }
 
   private Duration checkDeadline(Instant deadline, MigrationFileExecution file) {
