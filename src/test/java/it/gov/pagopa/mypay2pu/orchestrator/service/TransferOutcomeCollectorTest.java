@@ -9,7 +9,6 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTransferOutcomeValidator;
-import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
@@ -97,9 +96,8 @@ class TransferOutcomeCollectorTest {
 
     verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
     verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
-    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
   }
 
   @ParameterizedTest
@@ -118,9 +116,8 @@ class TransferOutcomeCollectorTest {
 
     verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
     verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
-    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
   }
 
   @ParameterizedTest
@@ -184,10 +181,9 @@ class TransferOutcomeCollectorTest {
 
     verify(discardFileServiceMock).downloadDiscardFiles(completed);
     verify(puMigrationServiceMock, times(2)).getMigrationUpload(42L);
-    verify(puMigrationServiceMock, times(3)).getMigrationUploadDetails(42L);
+    verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, processing, details);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, done, details);
-    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
   }
 
   @Test
@@ -216,9 +212,8 @@ class TransferOutcomeCollectorTest {
 
     verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
     verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(puMigrationServiceMock, times(2)).getMigrationUploadDetails(42L);
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, List.of());
-    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
   }
 
   @ParameterizedTest
@@ -250,9 +245,6 @@ class TransferOutcomeCollectorTest {
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, List.of());
     if (status == UploadsStatusEnum.PROCESSING) {
       order.verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", timeoutMessage);
-    } else {
-      order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-      order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
     }
   }
 
@@ -274,7 +266,7 @@ class TransferOutcomeCollectorTest {
   }
 
   @Test
-  void givenPuErrorWhenCollectThenRunsFinalDetailsPass() {
+  void givenPuErrorWhenCollectThenFetchesDetailsBeforePersistingFailure() {
     MigrationFileExecution failed = file(FAILED);
     failed.setUploadErrorCode("TRANSFER_OUTCOME_PU_FAILED");
     failed.setUploadErrorMsg("PU rejected upload");
@@ -295,63 +287,6 @@ class TransferOutcomeCollectorTest {
     verify(puMigrationServiceMock).getMigrationUpload(42L);
     verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, details);
-    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
-  }
-
-  @Test
-  void givenFinalDetailsLookupFailureWhenCollectThenFinalizesEmptySnapshotAndRethrowsOriginal() {
-    MigrationFileExecution failed = file(FAILED);
-    MigrationFileExecution pending = file(WAITING_PU);
-    Uploads error = upload(UploadsStatusEnum.ERROR);
-    ResourceAccessException cause = new ResourceAccessException("Final PU details unavailable");
-    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(error);
-    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenThrow(cause);
-    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, List.of())).thenReturn(failed);
-    expectFailure("TRANSFER_OUTCOME_ERROR", cause.getMessage());
-    TransferOutcomeCollector collector = collector(1, NOW);
-
-    ResourceAccessException failure = assertThrows(ResourceAccessException.class,
-      () -> collector.collect(pending));
-
-    assertSame(cause, failure);
-    verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, error, List.of());
-    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
-    verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", cause.getMessage());
-  }
-
-  @Test
-  void givenFinalDetailsPersistenceFailureWhenCollectThenSuppressesFallbackFailure() {
-    MigrationFileExecution failed = file(FAILED);
-    MigrationFileExecution pending = file(WAITING_PU);
-    Uploads error = upload(UploadsStatusEnum.ERROR);
-    List<UploadDetails> details = List.of(
-      new UploadDetails().uploadId(42L).uploadDetailId(43L).fileName("IPA_TEST_2-organizations.csv")
-        .status(IngestionFlowFileStatus.COMPLETED)
-    );
-    ResourceAccessException cause = new ResourceAccessException("Final PU details could not be persisted");
-    IllegalStateException fallbackFailure = new IllegalStateException("Fallback finalization failed");
-    when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(error);
-    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(details);
-    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, List.of())).thenReturn(failed);
-    doThrow(cause).when(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
-    doThrow(fallbackFailure).when(transferOutcomeServiceMock)
-      .finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
-    expectFailure("TRANSFER_OUTCOME_ERROR", cause.getMessage());
-    TransferOutcomeCollector collector = collector(1, NOW);
-
-    ResourceAccessException failure = assertThrows(ResourceAccessException.class,
-      () -> collector.collect(pending));
-
-    assertSame(cause, failure);
-    assertArrayEquals(new Throwable[]{fallbackFailure}, failure.getSuppressed());
-    verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, error, List.of());
-    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
-    verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
-    verify(transferOutcomeServiceMock).markFailed(FILE_ID, "TRANSFER_OUTCOME_ERROR", cause.getMessage());
   }
 
   @Test
@@ -563,8 +498,6 @@ class TransferOutcomeCollectorTest {
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, details);
-    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
     order.verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
   }
 
@@ -583,32 +516,29 @@ class TransferOutcomeCollectorTest {
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, completed, details);
-    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
     order.verify(discardFileServiceMock).downloadDiscardFiles(file(COMPLETED));
   }
 
   @ParameterizedTest
   @EnumSource(value = UploadsStatusEnum.class, names = {"UPLOADED", "PROCESSING"})
-  void givenPendingUploadThenPuErrorWhenCollectThenFetchesFinalDetails(UploadsStatusEnum status) {
+  void givenPendingUploadThenPuErrorWhenCollectThenFetchesErrorDetails(UploadsStatusEnum status) {
     MigrationFileExecution pending = file(WAITING_PU);
     MigrationFileExecution failed = file(FAILED);
     failed.setUploadErrorCode("TRANSFER_OUTCOME_PU_FAILED");
     failed.setUploadErrorMsg("PU rejected upload");
     Uploads initial = upload(status);
     Uploads error = upload(UploadsStatusEnum.ERROR);
-    List<UploadDetails> finalDetails = List.of(
+    List<UploadDetails> errorDetails = List.of(
       new UploadDetails().uploadId(42L).uploadDetailId(43L).fileName("IPA_TEST_2-organizations.csv")
-        .status(IngestionFlowFileStatus.COMPLETED)
     );
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(initial, error);
     if (status == UploadsStatusEnum.PROCESSING) {
-      when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of()).thenReturn(finalDetails);
+      when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of()).thenReturn(errorDetails);
     } else {
-      when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(finalDetails);
+      when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(errorDetails);
     }
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, initial, List.of())).thenReturn(pending);
-    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, List.of())).thenReturn(failed);
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, errorDetails)).thenReturn(failed);
     TransferOutcomeCollector collector = collector(3, NOW);
 
     ConflictException failure = assertThrows(ConflictException.class,
@@ -623,9 +553,8 @@ class TransferOutcomeCollectorTest {
     }
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, initial, List.of());
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
-    order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, error, List.of());
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, finalDetails);
+    order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, error, errorDetails);
     order.verify(discardFileServiceMock).downloadDiscardFiles(failed);
   }
 
@@ -662,10 +591,9 @@ class TransferOutcomeCollectorTest {
     MigrationFileExecution pending = file(WAITING_PU);
     MigrationFileExecution outcome = file(status);
     Uploads upload = upload(UploadsStatusEnum.COMPLETED);
-    List<UploadDetails> details = List.of();
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(upload);
-    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(details);
-    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, upload, details)).thenReturn(outcome);
+    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of());
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, upload, List.of())).thenReturn(outcome);
     TransferOutcomeCollector collector = collector(1, NOW);
 
     if (status == FAILED) {
@@ -677,9 +605,7 @@ class TransferOutcomeCollectorTest {
     InOrder order = inOrder(puMigrationServiceMock, transferOutcomeServiceMock, discardFileServiceMock);
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-    order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, details);
-    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, details);
+    order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, List.of());
     order.verify(discardFileServiceMock).downloadDiscardFiles(outcome);
   }
 
@@ -711,8 +637,6 @@ class TransferOutcomeCollectorTest {
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
     order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, List.of());
-    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
-    order.verify(transferOutcomeServiceMock).finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
     order.verify(discardFileServiceMock).downloadDiscardFiles(outcome);
   }
 

@@ -76,12 +76,10 @@ public class TransferOutcomeCollector {
       checkDeadline(deadline, file);
       Uploads upload = puMigrationService.getMigrationUpload(file.getUploadId());
       validator.validateUpload(file, upload);
-      List<UploadDetails> details = upload.getStatus() == UploadsStatusEnum.PROCESSING
-        || upload.getStatus() == UploadsStatusEnum.COMPLETED
+      List<UploadDetails> details = shouldFetchDetails(upload.getStatus())
         ? puMigrationService.getMigrationUploadDetails(file.getUploadId()) : List.of();
       MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
       if (validator.isCompleted(updated)) {
-        finalizeTerminalTransferOutcomeDetails(updated);
         return updated;
       }
       Duration remaining = checkDeadline(deadline, file);
@@ -97,18 +95,10 @@ public class TransferOutcomeCollector {
     }
   }
 
-  private void finalizeTerminalTransferOutcomeDetails(MigrationFileExecution file) {
-    try {
-      List<UploadDetails> finalDetails = puMigrationService.getMigrationUploadDetails(file.getUploadId());
-      transferOutcomeService.finalizeTerminalTransferOutcomeDetails(file.getId(), finalDetails);
-    } catch (RuntimeException failure) {
-      try {
-        transferOutcomeService.finalizeTerminalTransferOutcomeDetails(file.getId(), List.of());
-      } catch (RuntimeException finalizationFailure) {
-        failure.addSuppressed(finalizationFailure);
-      }
-      throw failure;
-    }
+  private boolean shouldFetchDetails(UploadsStatusEnum status) {
+    return status == UploadsStatusEnum.PROCESSING
+      || status == UploadsStatusEnum.COMPLETED
+      || status == UploadsStatusEnum.ERROR;
   }
 
   private Duration checkDeadline(Instant deadline, MigrationFileExecution file) {

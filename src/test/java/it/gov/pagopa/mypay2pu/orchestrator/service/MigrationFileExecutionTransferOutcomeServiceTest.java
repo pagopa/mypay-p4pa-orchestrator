@@ -459,7 +459,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
-  void givenPuUploadErrorWhenRecordTransferOutcomeThenDefersMissingDetailFinalization() {
+  void givenPuUploadErrorWhenRecordTransferOutcomeThenMarksMissingDetailsAndPreservesCompletedOnes() {
     MigrationFileExecutionDetail waiting = exportedDetail();
     MigrationFileExecutionDetail completed = exportedDetail("IPA_TEST_3-organizations.csv");
     completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
@@ -471,116 +471,13 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.ERROR), List.of());
 
     assertEquals(FAILED, file.getStatus());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(waiting, completed));
     assertEquals(DETAIL_ID, waiting.getId());
     assertEquals("IPA_TEST_2", waiting.getIpaCode());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, waiting.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, waiting.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
     verify(fileRepositoryMock).save(file);
-
-    service.finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
-
-    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, waiting.getStatus());
-    verify(fileRepositoryMock, times(2)).findById(FILE_ID);
-    verify(detailRepositoryMock, times(2)).findAllByMigrationFileExecutionId(FILE_ID);
-    verify(detailRepositoryMock).saveAll(List.of(waiting));
-  }
-
-  @Test
-  void givenNoExistingDetailsWhenRecordTransferOutcomeThenPersistsFileWithoutSavingDetails() {
-    prepare(List.of());
-    when(fileRepositoryMock.save(file)).thenReturn(file);
-
-    MigrationFileExecution result =
-      service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.UPLOADED), List.of());
-
-    assertSame(file, result);
-    assertEquals(WAITING_PU, file.getStatus());
-    verifyReads();
-    verify(fileRepositoryMock).save(file);
-  }
-
-  @Test
-  void givenTerminalFileWhenFinalizingDetailsThenUpdatesChildrenThatBecameFinal() {
-    file.setStatus(FAILED);
-    MigrationFileExecutionDetail received = exportedDetail();
-    received.setUploadDetailId(123L);
-    MigrationFileExecutionDetail missing = exportedDetail("IPA_TEST_3-organizations.csv");
-    MigrationFileExecutionDetail completed = exportedDetail("IPA_TEST_4-organizations.csv");
-    completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
-    completed.setUploadDetailId(124L);
-    completed.setNumTotalRows(8L);
-    completed.setNumCorrectlyImportedRows(8L);
-    prepare(List.of(received, missing, completed));
-
-    service.finalizeTerminalTransferOutcomeDetails(FILE_ID,
-      List.of(
-        detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L),
-        detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L)
-          .fileName(completed.getFileName()).uploadDetailId(124L)
-      ));
-
-    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, received.getStatus());
-    assertEquals(10L, received.getNumTotalRows());
-    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, missing.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
-    assertEquals(8L, completed.getNumTotalRows());
-    verifyReads();
-    verify(detailRepositoryMock).saveAll(List.of(received, missing));
-  }
-
-  @Test
-  void givenChildStillProcessingWhenFinalizeTerminalTransferOutcomeDetailsThenMarksItFailed() {
-    file.setStatus(FAILED);
-    MigrationFileExecutionDetail waiting = exportedDetail();
-    prepare(List.of(waiting));
-
-    service.finalizeTerminalTransferOutcomeDetails(FILE_ID,
-      List.of(detail(IngestionFlowFileStatus.PROCESSING, 10L, 3L)));
-
-    assertEquals(123L, waiting.getUploadDetailId());
-    assertEquals(MigrationFileExecutionDetailStatus.FAILED, waiting.getStatus());
-    verifyReads();
-    verify(detailRepositoryMock).saveAll(List.of(waiting));
-  }
-
-  @Test
-  void givenNonterminalFileWhenFinalizeTerminalTransferOutcomeDetailsThenRejects() {
-    when(fileRepositoryMock.findById(FILE_ID)).thenReturn(Optional.of(file));
-
-    ConflictException failure = assertThrows(ConflictException.class,
-      () -> service.finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of()));
-
-    assertEquals("TRANSFER_OUTCOME_CONFLICT", failure.getCode());
-    verify(fileRepositoryMock).findById(FILE_ID);
-  }
-
-  @Test
-  void givenNoWaitingDetailsWhenFinalizeTerminalTransferOutcomeDetailsThenDoesNotPersist() {
-    file.setStatus(FAILED);
-    MigrationFileExecutionDetail completed = exportedDetail();
-    completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
-    prepare(List.of(completed));
-
-    service.finalizeTerminalTransferOutcomeDetails(FILE_ID, List.of());
-
-    verifyReads();
-    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
-  }
-
-  @ParameterizedTest
-  @NullAndEmptySource
-  void givenNullOrEmptySnapshotWhenFinalizeTerminalTransferOutcomeDetailsThenMarksMissingDetail(
-    List<UploadDetails> snapshot
-  ) {
-    file.setStatus(FAILED);
-    MigrationFileExecutionDetail waiting = exportedDetail();
-    prepare(List.of(waiting));
-
-    service.finalizeTerminalTransferOutcomeDetails(FILE_ID, snapshot);
-
-    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, waiting.getStatus());
-    verifyReads();
-    verify(detailRepositoryMock).saveAll(List.of(waiting));
   }
 
   @Test
@@ -923,7 +820,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
     assertEquals(FAILED, file.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.FAILED, first.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, second.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, second.getStatus());
     assertEquals(124L, second.getUploadDetailId());
     assertEquals(5L, second.getNumTotalRows());
     assertEquals(1L, second.getNumCorrectlyImportedRows());

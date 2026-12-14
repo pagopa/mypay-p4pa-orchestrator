@@ -3,7 +3,6 @@ package it.gov.pagopa.mypay2pu.orchestrator.service;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
-import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
@@ -79,7 +78,11 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     });
     file.setUploadStatus(upload.getStatus());
     file.setStatus(target);
-    if (!existing.isEmpty() && !snapshot.isEmpty()) {
+    isCompleted = validator.isCompleted(file);
+    if (isCompleted) {
+      updateWaitingDetails(existing);
+    }
+    if (!existing.isEmpty() && (!snapshot.isEmpty() || isCompleted)) {
       detailRepository.saveAll(existing);
     }
     if (target == FAILED) {
@@ -87,36 +90,6 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       file.setUploadErrorMsg(puError(upload, snapshot));
     }
     return fileRepository.save(file);
-  }
-
-  @Transactional
-  public void finalizeTerminalTransferOutcomeDetails(UUID migrationFileExecutionId, List<UploadDetails> uploadDetails) {
-    MigrationFileExecution file = findRequired(migrationFileExecutionId);
-    if (!validator.isCompleted(file)) {
-      throw new ConflictException("TRANSFER_OUTCOME_CONFLICT",
-        "Cannot finalize transfer details for non-terminal file " + file.getId());
-    }
-
-    List<UploadDetails> snapshot = uploadDetails == null ? List.of() : uploadDetails;
-    validator.validateDetails(file.getUploadId(), snapshot);
-    List<MigrationFileExecutionDetail> existing = detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId);
-    List<MigrationFileExecutionDetail> pending = existing.stream()
-      .filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU)
-      .toList();
-    if (pending.isEmpty()) {
-      return;
-    }
-
-    Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail =
-      correlateDetails(snapshot, existing, file.getFileType());
-    snapshot.forEach(detail -> {
-      MigrationFileExecutionDetail original = uploadDetailId2MigrationFileDetail.get(detail.getUploadDetailId());
-      if (original.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU) {
-        detailMapper.updateMigrationFileExecutionDetail(original, detail);
-      }
-    });
-    updateWaitingDetails(pending);
-    detailRepository.saveAll(pending);
   }
 
   @Transactional
