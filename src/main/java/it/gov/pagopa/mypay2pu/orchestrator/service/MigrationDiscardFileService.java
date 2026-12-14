@@ -31,18 +31,18 @@ public class MigrationDiscardFileService {
 
   private final PuMigrationService puMigrationService;
   private final ZipFileService zipFileService;
-  private final MigrationFileExecutionRepository fileRepository;
+  private final MigrationFileExecutionRepository migrationFileExecutionRepository;
   private final Path tmpFolder;
   private final Path extractorOutputPath;
 
   public MigrationDiscardFileService(PuMigrationService puMigrationService,
                                      ZipFileService zipFileService,
-                                     MigrationFileExecutionRepository fileRepository,
+                                     MigrationFileExecutionRepository migrationFileExecutionRepository,
                                      FoldersProperties foldersProperties,
                                      MigrationTransferProperties transferProperties) {
     this.puMigrationService = puMigrationService;
     this.zipFileService = zipFileService;
-    this.fileRepository = fileRepository;
+    this.migrationFileExecutionRepository = migrationFileExecutionRepository;
     this.tmpFolder = Path.of(foldersProperties.tmp()).toAbsolutePath().normalize();
     try {
       Files.createDirectories(tmpFolder);
@@ -81,25 +81,13 @@ public class MigrationDiscardFileService {
 
   /** Resolves a local discard CSV for its source detail. */
   public Path retrieveFile(MigrationFileExecutionDetail detail) {
-    validateReference(detail);
-    MigrationFileExecution file = fileRepository.findById(detail.getMigrationFileExecutionId())
+    MigrationFileExecution file = migrationFileExecutionRepository.findById(detail.getMigrationFileExecutionId())
       .orElseThrow(() -> new NotFoundException("MIGRATION_FILE_EXECUTION_NOT_FOUND",
         "Source file execution does not exist for detail " + detail.getId()));
-    if (!StringUtils.hasText(file.getExtractionId())) {
-      throw new NotFoundException("MIGRATION_DISCARD_EXTRACTION_NOT_FOUND",
-        "Source file execution has no extraction ID for detail " + detail.getId());
-    }
     log.debug("Retrieving discard file for detail {}", detail.getId());
     try {
-      Path extraction = Path.of(file.getExtractionId());
-      Path discard = Path.of(detail.getDiscardFileName());
-      if (extraction.getRoot() != null || extraction.getNameCount() != 1
-        || extraction.toString().equals(".") || extraction.toString().equals("..") || discard.getRoot() != null) {
-        throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
-          "Invalid discard reference for detail " + detail.getId());
-      }
       Path discardDirectory = resolveDiscardDirectory(file.getExtractionId());
-      Path discardFile = discardDirectory.resolve(discard).normalize();
+      Path discardFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
       validateDiscardFile(detail, discardDirectory, discardFile);
       return discardFile;
     } catch (InvalidPathException failure) {
@@ -123,20 +111,6 @@ public class MigrationDiscardFileService {
         "Extraction ID is outside the configured output path");
     }
     return extractionDirectory.resolve("discards");
-  }
-
-  private void validateReference(MigrationFileExecutionDetail detail) {
-    if (detail == null) {
-      throw new NotFoundException("MIGRATION_DISCARD_DETAIL_NOT_FOUND", "Discard detail does not exist");
-    }
-    if (detail.getMigrationFileExecutionId() == null) {
-      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
-        "Discard detail has no source file execution");
-    }
-    if (!StringUtils.hasText(detail.getDiscardFileName())) {
-      throw new NotFoundException("MIGRATION_DISCARD_FILE_NOT_FOUND",
-        "Missing discard reference for detail " + detail.getId());
-    }
   }
 
   private void validateDiscardFile(MigrationFileExecutionDetail detail,

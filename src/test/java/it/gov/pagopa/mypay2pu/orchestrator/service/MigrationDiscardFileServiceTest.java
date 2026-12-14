@@ -192,16 +192,6 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
-  void givenMissingReferenceWhenRetrieveFileThenFails() {
-    MigrationFileExecutionDetail missingName = detail(" ");
-    MigrationFileExecutionDetail missingFile = detail("discard.csv");
-    missingFile.setMigrationFileExecutionId(null);
-
-    assertThrows(NotFoundException.class, () -> service.retrieveFile(missingName));
-    assertThrows(InvalidValueException.class, () -> service.retrieveFile(missingFile));
-  }
-
-  @Test
   void givenMissingSourceWhenRetrieveFileThenThrowsNotFound() {
     when(fileRepositoryMock.findById(FILE_ID)).thenReturn(Optional.empty());
     MigrationFileExecutionDetail discardDetail = detail("discard.csv");
@@ -213,18 +203,7 @@ class MigrationDiscardFileServiceTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"", " "})
-  void givenMissingExtractionIdWhenRetrieveFileThenThrowsNotFound(String extractionId) {
-    sourceExecution.setExtractionId(extractionId);
-    stubSource();
-    MigrationFileExecutionDetail discardDetail = detail("discard.csv");
-
-    assertThrows(NotFoundException.class, () -> service.retrieveFile(discardDetail));
-    verify(fileRepositoryMock).findById(FILE_ID);
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = {".", "..", "\u0000"})
-  void givenInvalidExtractionIdWhenRetrieveFileThenFails(String extractionId) {
+  void givenMissingExtractionIdWhenRetrieveFileThenThrowsInvalidValue(String extractionId) {
     sourceExecution.setExtractionId(extractionId);
     stubSource();
     MigrationFileExecutionDetail discardDetail = detail("discard.csv");
@@ -234,12 +213,15 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
-  void givenNestedExtractionIdWhenRetrieveFileThenFails() {
+  void givenNestedExtractionIdWhenRetrieveFileThenReturnsFile() throws IOException {
     sourceExecution.setExtractionId(Path.of("nested", "extraction").toString());
+    Path discard = Files.createDirectories(extractorOutputPath.resolve("nested").resolve("extraction").resolve("discards"))
+      .resolve("discard.csv");
+    Files.writeString(discard, CONTENT);
     stubSource();
     MigrationFileExecutionDetail discardDetail = detail("discard.csv");
 
-    assertThrows(InvalidValueException.class, () -> service.retrieveFile(discardDetail));
+    assertEquals(discard, service.retrieveFile(discardDetail));
     verify(fileRepositoryMock).findById(FILE_ID);
   }
 
