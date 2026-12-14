@@ -5,7 +5,9 @@ import it.gov.pagopa.mypay2pu.orchestrator.config.FoldersProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.config.MigrationTransferProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidFileException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -23,6 +25,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.AbstractResource;
@@ -41,6 +45,7 @@ import static org.mockito.Mockito.when;
 class MigrationDiscardFileServiceTest {
 
   private static final UUID MIGRATION_ID = UUID.fromString("604b4042-a027-4b07-a34e-83026c166701");
+  private static final UUID FILE_ID = UUID.fromString("df349850-8eac-49e3-9e82-c4a87903bd4b");
   private static final String EXTRACTION_ID = "extract-123";
   private static final String CONTENT = "logicalKey;error\nkey-1;Invalid row\n";
 
@@ -50,6 +55,7 @@ class MigrationDiscardFileServiceTest {
   private Path tmpFolder;
   private Path extractorOutputPath;
   private MigrationDiscardFileService service;
+  private MigrationFileExecution sourceExecution;
 
   @BeforeEach
   void setUp() throws IOException {
@@ -58,6 +64,7 @@ class MigrationDiscardFileServiceTest {
     service = new MigrationDiscardFileService(puMigrationServiceMock, new ZipFileService(10, 4096, 100),
       new FoldersProperties(tmpFolder.toString()),
       new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())));
+    sourceExecution = file(42L);
   }
 
   @AfterEach
@@ -67,13 +74,14 @@ class MigrationDiscardFileServiceTest {
 
   @Test
   void givenArchiveWhenDownloadDiscardFilesThenUnzipsIntoExtractionDiscardsDirectory() throws IOException {
-    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", CONTENT));
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("nested/errors.csv", CONTENT));
 
     List<Path> result = service.downloadDiscardFiles(file(42L));
 
-    Path discard = discardDirectory().resolve("errors.csv");
+    Path discard = discardDirectory().resolve("nested").resolve("errors.csv");
     assertEquals(List.of(discard), result);
     assertEquals(CONTENT, Files.readString(discard, StandardCharsets.UTF_8));
+    assertEquals(discard, service.retrieveFile(sourceExecution, detail(Path.of("nested", "errors.csv").toString())));
     assertTrue(Files.isDirectory(discardDirectory()));
     assertTmpDirectoryIsEmpty();
   }
@@ -176,6 +184,60 @@ class MigrationDiscardFileServiceTest {
     assertTmpDirectoryIsEmpty();
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"", " "})
+  void givenMissingExtractionIdWhenRetrieveFileThenThrowsInvalidValue(String extractionId) {
+    sourceExecution.setExtractionId(extractionId);
+    MigrationFileExecutionDetail discardDetail = detail("discard.csv");
+
+    assertThrows(InvalidValueException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
+  }
+
+  @Test
+  void givenNestedExtractionIdWhenRetrieveFileThenReturnsFile() throws IOException {
+    sourceExecution.setExtractionId(Path.of("nested", "extraction").toString());
+    Path discard = Files.createDirectories(extractorOutputPath.resolve("nested").resolve("extraction").resolve("discards"))
+      .resolve("discard.csv");
+    Files.writeString(discard, CONTENT);
+    MigrationFileExecutionDetail discardDetail = detail("discard.csv");
+
+    assertEquals(discard, service.retrieveFile(sourceExecution, discardDetail));
+  }
+
+  @Test
+  void givenDiscardOutsideDirectoryWhenRetrieveFileThenFails() {
+    MigrationFileExecutionDetail discardDetail = detail(Path.of("..", "discard.csv").toString());
+
+    assertThrows(InvalidValueException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
+  }
+
+  @Test
+  void givenAbsoluteDiscardPathWhenRetrieveFileThenFails() {
+    MigrationFileExecutionDetail discardDetail = detail(testDirectory.resolve("discard.csv").toString());
+
+    assertThrows(InvalidValueException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
+  }
+
+  @Test
+  void givenMissingDiscardFileWhenRetrieveFileThenThrowsNotFound() {
+    MigrationFileExecutionDetail discardDetail = detail("missing.csv");
+
+    assertThrows(NotFoundException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
+  }
+
+  @Test
+  void givenDirectoryInsteadOfFileWhenRetrieveFileThenThrowsInvalidFile() throws IOException {
+    Files.createDirectories(discardDirectory().resolve("directory"));
+    MigrationFileExecutionDetail discardDetail = detail("directory");
+
+    assertThrows(InvalidFileException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
+  }
+
+  private static MigrationFileExecutionDetail detail(String fileName) {
+    return MigrationFileExecutionDetail.builder().id(UUID.randomUUID()).migrationFileExecutionId(FILE_ID)
+      .discardFileName(fileName).build();
+  }
+
   private void assertTmpDirectoryIsEmpty() {
     try (Stream<Path> entries = Files.list(tmpFolder)) {
       assertTrue(entries.findAny().isEmpty());
@@ -186,6 +248,7 @@ class MigrationDiscardFileServiceTest {
 
   private MigrationFileExecution file(Long uploadId) {
     return MigrationFileExecution.builder()
+      .id(FILE_ID)
       .migrationId(MIGRATION_ID)
       .uploadId(uploadId)
       .extractionId(EXTRACTION_ID)

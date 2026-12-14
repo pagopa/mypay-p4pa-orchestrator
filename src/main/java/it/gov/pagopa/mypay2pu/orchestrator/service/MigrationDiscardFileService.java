@@ -5,17 +5,24 @@ import it.gov.pagopa.mypay2pu.orchestrator.config.FoldersProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.config.MigrationTransferProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidFileException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 @Service
 @Slf4j
@@ -26,12 +33,10 @@ public class MigrationDiscardFileService {
   private final Path tmpFolder;
   private final Path extractorOutputPath;
 
-  public MigrationDiscardFileService(
-    PuMigrationService puMigrationService,
-    ZipFileService zipFileService,
-    FoldersProperties foldersProperties,
-    MigrationTransferProperties transferProperties
-  ) {
+  public MigrationDiscardFileService(PuMigrationService puMigrationService,
+                                     ZipFileService zipFileService,
+                                     FoldersProperties foldersProperties,
+                                     MigrationTransferProperties transferProperties) {
     this.puMigrationService = puMigrationService;
     this.zipFileService = zipFileService;
     this.tmpFolder = Path.of(foldersProperties.tmp()).toAbsolutePath().normalize();
@@ -46,23 +51,14 @@ public class MigrationDiscardFileService {
   }
 
   public List<Path> downloadDiscardFiles(MigrationFileExecution file) {
-    String extractionId = file.getExtractionId();
+    Path discardDirectory = resolveDiscardDirectory(file.getExtractionId());
     Long uploadId = file.getUploadId();
-    if (extractionId == null || extractionId.isBlank()) {
-      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", "Extraction ID is required");
-    }
-    Path extractionDirectory = extractorOutputPath.resolve(extractionId).normalize();
-    if (!extractionDirectory.startsWith(extractorOutputPath) || extractionDirectory.equals(extractorOutputPath)) {
-      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
-        "Extraction ID is outside the configured output path");
-    }
     Resource archive = puMigrationService.getMigrationErrors(uploadId);
     if (archive == null) {
       log.info("No discard archive available for upload {}", uploadId);
       return List.of();
     }
 
-    Path discardDirectory = extractionDirectory.resolve("discards");
     try {
       Files.createDirectories(discardDirectory);
       Path archivePath = Files.createTempFile(tmpFolder, "discard-", ".zip");
@@ -76,6 +72,60 @@ public class MigrationDiscardFileService {
       }
     } catch (IOException failure) {
       throw new InvalidFileException("Cannot process discard archive for upload " + uploadId, failure);
+    }
+  }
+
+  /** Resolves a local discard CSV for its source detail. */
+  public Path retrieveFile(MigrationFileExecution migrationFileExecution, MigrationFileExecutionDetail detail) {
+    log.debug("Retrieving discard migrationFileExecution for detail {}", detail.getId());
+    try {
+      Path discardDirectory = resolveDiscardDirectory(migrationFileExecution.getExtractionId());
+      Path discardFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
+      validateDiscardFile(detail, discardDirectory, discardFile);
+      return discardFile;
+    } catch (InvalidPathException failure) {
+      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
+        "Invalid discard path for detail " + detail.getId());
+    } catch (NoSuchFileException failure) {
+      throw new NotFoundException("MIGRATION_DISCARD_FILE_NOT_FOUND",
+        "Local discard migrationFileExecution does not exist for detail " + detail.getId());
+    } catch (IOException failure) {
+      throw new InvalidFileException("Cannot resolve discard migrationFileExecution for detail " + detail.getId(), failure);
+    }
+  }
+
+  private Path resolveDiscardDirectory(String extractionId) {
+    if (!StringUtils.hasText(extractionId)) {
+      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", "Extraction ID is required");
+    }
+    Path extractionDirectory = extractorOutputPath.resolve(extractionId).normalize();
+    if (!extractionDirectory.startsWith(extractorOutputPath) || extractionDirectory.equals(extractorOutputPath)) {
+      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
+        "Extraction ID is outside the configured output path");
+    }
+    return extractionDirectory.resolve("discards");
+  }
+
+  private void validateDiscardFile(MigrationFileExecutionDetail detail,
+                                   Path discardDirectory,
+                                   Path discardFile) throws IOException {
+    if (!discardFile.startsWith(discardDirectory) || discardFile.equals(discardDirectory)) {
+      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
+        "Discard file is outside its directory for detail " + detail.getId());
+    }
+    BasicFileAttributes attributes = Files.readAttributes(discardFile, BasicFileAttributes.class,
+      LinkOption.NOFOLLOW_LINKS);
+    if (!attributes.isRegularFile() || !Files.isReadable(discardFile)) {
+      throw new InvalidFileException("Local discard file is not a readable regular file for detail " + detail.getId());
+    }
+    Path realOutput = extractorOutputPath.toRealPath();
+    Path realExtractionDirectory = discardDirectory.getParent().toRealPath();
+    Path realDiscardDirectory = discardDirectory.toRealPath();
+    if (!realExtractionDirectory.startsWith(realOutput)
+      || !realDiscardDirectory.startsWith(realExtractionDirectory)
+      || !discardFile.toRealPath().startsWith(realDiscardDirectory)) {
+      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
+        "Discard file resolves outside its directory for detail " + detail.getId());
     }
   }
 
