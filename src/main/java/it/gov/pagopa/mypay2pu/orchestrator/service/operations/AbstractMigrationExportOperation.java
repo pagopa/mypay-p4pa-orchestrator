@@ -171,7 +171,12 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
     OffsetDateTime lastExtractionDate = mode == OrchestrationMode.DELTA ? fromDate : null;
     String logicalKey = mode == OrchestrationMode.REJECTS_ONLY ? request.getLogicalKey() : null;
     ExtractionFilters filters = new ExtractionFilters(fromDate, toDate, logicalKey);
-    return new ExtractionRequest(request.getIpaCodes(), fileType, lastExtractionDate, filters);
+    return new ExtractionRequest(
+      Objects.requireNonNull(request.getIpaCodes(), "IPA codes are required"),
+      fileType,
+      lastExtractionDate,
+      filters
+    );
   }
 
   /**

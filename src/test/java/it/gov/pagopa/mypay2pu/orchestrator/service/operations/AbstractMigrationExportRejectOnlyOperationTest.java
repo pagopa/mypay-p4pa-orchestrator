@@ -149,6 +149,16 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   }
 
   @Test
+  void givenRequestWithoutMigrationIdWhenExecuteThenRejectsBeforeRepositoryLookup() {
+    var operation = lifecycleOperation(TYPE);
+    var request = request().migrationId(null);
+
+    NullPointerException failure = assertThrows(NullPointerException.class, () -> operation.execute(request));
+
+    assertEquals("Migration ID is required for REJECTS_ONLY export", failure.getMessage());
+  }
+
+  @Test
   void givenTwoDiscardFilesWhenExecuteThenExportsEachWithItsOwnIpaAndKeys() throws IOException {
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
     MigrationFileExecutionDetail first = detail("IPA1");

@@ -16,6 +16,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportS
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.RejectLogicalKeyCollection;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.util.StringUtils;
 
@@ -42,7 +43,8 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
 
   @Override
   public final void execute(MigrationRequestDto request) {
-    UUID migrationId = request.getMigrationId();
+    UUID migrationId = Objects.requireNonNull(request.getMigrationId(),
+      "Migration ID is required for REJECTS_ONLY export");
     MigrationExecution execution = executionRepository.findById(migrationId)
       .orElseThrow(() -> new NotFoundException("MIGRATION_EXECUTION_NOT_FOUND",
         "Migration execution does not exist: " + migrationId));

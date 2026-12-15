@@ -254,6 +254,20 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
   }
 
+  @Test
+  void givenRequestWithoutIpaCodesWhenExecuteThenFailsBeforeSubmittingExtraction() {
+    MigrationRequestDto request = request().ipaCodes(null);
+    givenFileExecution(MigrationFileExecutionStatus.PENDING, null);
+
+    NullPointerException failure = assertThrows(NullPointerException.class, () -> operation.execute(request));
+
+    assertEquals("IPA codes are required", failure.getMessage());
+    verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionServiceMock).markExporting(eq(FILE_EXECUTION_ID), isA(LocalDateTime.class));
+    verify(migrationFileExecutionServiceMock).markExtractionFailed(
+      FILE_EXECUTION_ID, EXTRACTOR_ERROR, failure.getMessage());
+  }
+
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
   void givenRejectsOnlyWhenExecuteThenPassesLogicalKeyAndOptionalPeriod(boolean periodPresent) {
