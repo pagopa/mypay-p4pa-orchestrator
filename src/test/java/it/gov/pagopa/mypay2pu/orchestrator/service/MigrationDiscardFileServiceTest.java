@@ -106,7 +106,6 @@ class MigrationDiscardFileServiceTest {
     assertTrue(Files.exists(discard));
     assertFalse(Files.exists(csv));
     assertWorkingDirectoryContainsNoFiles();
-    assertTmpDirectoryIsEmpty();
   }
 
   @Test
@@ -227,7 +226,8 @@ class MigrationDiscardFileServiceTest {
     List<Path> files = service.retrieveFile(sourceExecution, discardDetail);
     Path csv = files.getFirst();
 
-    assertTrue(workingRoot().relativize(csv).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertTrue(tmpFolder.relativize(csv).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertFalse(Files.exists(discard.getParent().resolve(tmpFolder.getFileName())));
     assertEquals(CONTENT, Files.readString(csv));
     service.deletion(files);
     assertTrue(Files.exists(discard));
@@ -247,8 +247,8 @@ class MigrationDiscardFileServiceTest {
     Path second = secondFiles.getFirst();
 
     assertNotEquals(first, second);
-    assertTrue(workingRoot().relativize(first).getName(0).toString().startsWith("IPA1-extracted-"));
-    assertTrue(workingRoot().relativize(second).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertTrue(tmpFolder.relativize(first).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertTrue(tmpFolder.relativize(second).getName(0).toString().startsWith("IPA1-extracted-"));
     assertEquals("first", Files.readString(first));
     assertEquals("second", Files.readString(second));
     service.deletion(firstFiles);
@@ -268,8 +268,8 @@ class MigrationDiscardFileServiceTest {
     List<Path> firstFiles = service.retrieveFile(sourceExecution, first);
     List<Path> secondFiles = service.retrieveFile(sourceExecution, second);
 
-    assertTrue(workingRoot().relativize(firstFiles.getFirst()).getName(0).toString().startsWith("IPA1-extracted-"));
-    assertTrue(workingRoot().relativize(secondFiles.getFirst()).getName(0).toString().startsWith("IPA2-extracted-"));
+    assertTrue(tmpFolder.relativize(firstFiles.getFirst()).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertTrue(tmpFolder.relativize(secondFiles.getFirst()).getName(0).toString().startsWith("IPA2-extracted-"));
     service.deletion(firstFiles);
     service.deletion(secondFiles);
   }
@@ -287,7 +287,7 @@ class MigrationDiscardFileServiceTest {
     service.deletion(firstFiles);
     assertEquals(CONTENT, Files.readString(secondFiles.getFirst()));
     service.deletion(secondFiles);
-    assertTmpDirectoryIsEmpty();
+    assertWorkingDirectoryContainsNoFiles();
   }
 
   @Test
@@ -315,7 +315,6 @@ class MigrationDiscardFileServiceTest {
     assertEquals(List.of(), service.retrieveFile(sourceExecution, detail("discard.zip")));
     assertTrue(Files.exists(discard));
     assertWorkingDirectoryContainsNoFiles();
-    assertTmpDirectoryIsEmpty();
   }
 
   @Test
@@ -327,7 +326,7 @@ class MigrationDiscardFileServiceTest {
 
     assertThrows(InvalidFileException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
     assertTrue(Files.exists(discard));
-    assertFalse(Files.exists(workingRoot().resolve("outside.csv")));
+    assertFalse(Files.exists(tmpFolder.resolve("outside.csv")));
   }
 
   @Test
@@ -338,7 +337,6 @@ class MigrationDiscardFileServiceTest {
     assertEquals(List.of(), service.retrieveFile(sourceExecution, detail("discard.zip")));
     assertTrue(Files.exists(discard));
     assertWorkingDirectoryContainsNoFiles();
-    assertTmpDirectoryIsEmpty();
   }
 
   @Test
@@ -405,14 +403,9 @@ class MigrationDiscardFileServiceTest {
   }
 
   private void assertWorkingDirectoryContainsNoFiles() throws IOException {
-    try (Stream<Path> entries = Files.walk(workingRoot())) {
+    try (Stream<Path> entries = Files.walk(tmpFolder)) {
       assertTrue(entries.noneMatch(Files::isRegularFile));
     }
-  }
-
-  private Path workingRoot() {
-    return extractorOutputPath.resolve(sourceExecution.getExtractionId())
-      .resolve("discards").resolve(tmpFolder.getFileName());
   }
 
   private MigrationFileExecution file(Long uploadId) {

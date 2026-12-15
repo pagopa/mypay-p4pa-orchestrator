@@ -75,9 +75,7 @@ public class MigrationDiscardFileService {
       Path discardDirectory = resolveDiscardDirectory(migrationFileExecution.getExtractionId());
       Path discardZipFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
       validateDiscardFile(detail, discardDirectory, discardZipFile);
-      Path workingRoot = discardDirectory.resolve(tmpFolder.getFileName());
-      Files.createDirectories(workingRoot);
-      Path workingDirectory = Files.createTempDirectory(workingRoot, detail.getIpaCode().concat("-extracted-"));
+      Path workingDirectory = Files.createTempDirectory(tmpFolder, detail.getIpaCode().concat("-extracted-"));
       return extractArchive(new FileSystemResource(discardZipFile), workingDirectory);
     } catch (InvalidPathException failure) {
       throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
