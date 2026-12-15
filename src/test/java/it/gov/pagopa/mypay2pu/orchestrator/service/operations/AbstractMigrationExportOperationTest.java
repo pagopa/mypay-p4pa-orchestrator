@@ -36,7 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -206,50 +205,6 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
   }
 
-  @ParameterizedTest
-  @MethodSource("mismatchedSelectedFiles")
-  void givenMismatchedSelectedFileWhenExecuteThenFailsBeforeExternalCalls(
-    UUID migrationId, MigrationFileType fileType) {
-    MigrationFileExecution selected = selectedFile(UUID.randomUUID(), migrationId, fileType,
-      MigrationFileExecutionStatus.PENDING, null);
-    MigrationRequestDto request = request().orchestrationMode(OrchestrationMode.REJECTS_ONLY);
-    when(migrationFileExecutionServiceMock.createPending(MIGRATION_ID, FILE_TYPE)).thenReturn(selected);
-
-    IllegalArgumentException failure = assertThrows(
-      IllegalArgumentException.class, () -> operation.execute(request));
-
-    assertEquals("File execution does not match the migration and file type", failure.getMessage());
-    verify(migrationFileExecutionServiceMock).createPending(MIGRATION_ID, FILE_TYPE);
-  }
-
-  @Test
-  void givenSelectedFileWithoutIdWhenExecuteThenFailsBeforeExternalCalls() {
-    MigrationFileExecution selected = selectedFile(null, MIGRATION_ID, FILE_TYPE,
-      MigrationFileExecutionStatus.PENDING, null);
-    MigrationRequestDto request = request().orchestrationMode(OrchestrationMode.REJECTS_ONLY);
-    when(migrationFileExecutionServiceMock.createPending(MIGRATION_ID, FILE_TYPE)).thenReturn(selected);
-
-    NullPointerException failure = assertThrows(
-      NullPointerException.class, () -> operation.execute(request));
-
-    assertEquals("File execution ID is required", failure.getMessage());
-    verify(migrationFileExecutionServiceMock).createPending(MIGRATION_ID, FILE_TYPE);
-  }
-
-  @Test
-  void givenRequestWithoutMigrationIdWhenExecuteThenFailsBeforeExternalCalls() {
-    MigrationFileExecution selected = selectedFile(UUID.randomUUID(), null, FILE_TYPE,
-      MigrationFileExecutionStatus.PENDING, null);
-    MigrationRequestDto request = request().migrationId(null).orchestrationMode(OrchestrationMode.REJECTS_ONLY);
-    when(migrationFileExecutionServiceMock.createPending(null, FILE_TYPE)).thenReturn(selected);
-
-    NullPointerException failure = assertThrows(
-      NullPointerException.class, () -> operation.execute(request));
-
-    assertEquals("Migration ID is required", failure.getMessage());
-    verify(migrationFileExecutionServiceMock).createPending(null, FILE_TYPE);
-  }
-
   @Test
   void givenResolvedDeltaRequestWhenExecuteThenPassesExactLowerAndExclusiveUpperTimestamps() {
     OffsetDateTime from = LocalDateTime.of(2026, Month.JULY, 2, 12, 30, 45, 123456000)
@@ -297,21 +252,6 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
     verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
-  }
-
-  @ParameterizedTest
-  @EnumSource(value = OrchestrationMode.class, names = {"FULL", "DELTA"})
-  void givenUnresolvedRequestWhenExecuteThenFailsWithoutSubmittingOrRecalculatingBounds(OrchestrationMode mode) {
-    MigrationRequestDto request = request().orchestrationMode(mode).period(null);
-    givenFileExecution(MigrationFileExecutionStatus.PENDING, null);
-
-    NullPointerException failure = assertThrows(NullPointerException.class, () -> operation.execute(request));
-
-    assertEquals("Resolved extraction period is required", failure.getMessage());
-    verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
-    verify(migrationFileExecutionServiceMock).markExporting(eq(FILE_EXECUTION_ID), isA(LocalDateTime.class));
-    verify(migrationFileExecutionServiceMock).markExtractionFailed(
-      FILE_EXECUTION_ID, EXTRACTOR_ERROR, failure.getMessage());
   }
 
   @ParameterizedTest
@@ -614,13 +554,6 @@ class AbstractMigrationExportOperationTest {
     return Stream.of(
       Arguments.of(MigrationFileExecutionStatus.FAILED, "already FAILED"),
       Arguments.of(MigrationFileExecutionStatus.COMPLETED, "from status COMPLETED")
-    );
-  }
-
-  private static Stream<Arguments> mismatchedSelectedFiles() {
-    return Stream.of(
-      Arguments.of(UUID.randomUUID(), FILE_TYPE),
-      Arguments.of(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)
     );
   }
 

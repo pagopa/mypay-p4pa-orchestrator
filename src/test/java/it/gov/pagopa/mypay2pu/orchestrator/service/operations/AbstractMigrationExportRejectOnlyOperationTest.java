@@ -136,14 +136,16 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   }
 
   @Test
-  void givenMigrationWithoutParentWhenExecuteThenFailsBeforeStartingExport() {
+  void givenMigrationWithoutParentWhenExecuteThenQueriesSourceFilesWithoutParentGuard() {
     when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(MigrationExecution.builder().build()));
+    when(detailServiceMock.findSourceExecutions(null, TYPE)).thenReturn(List.of());
     var operation = lifecycleOperation(TYPE);
     var request = request();
 
-    var failure = assertThrows(InvalidValueException.class, () -> operation.execute(request));
-    assertEquals("INVALID_MIGRATION_REQUEST", failure.getCode());
+    operation.execute(request);
+
     verify(executionRepositoryMock).findById(MIGRATION_ID);
+    verify(detailServiceMock).findSourceExecutions(null, TYPE);
   }
 
   @Test

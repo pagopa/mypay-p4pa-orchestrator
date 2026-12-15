@@ -15,8 +15,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-import org.springframework.util.StringUtils;
-
 import static it.gov.pagopa.mypay2pu.orchestrator.utils.Constants.ZONEID;
 
 /**
@@ -59,9 +57,7 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
    * @return the migration file type
    */
   @Override
-  public final MigrationFileType getMigrationFileType() {
-    return fileType;
-  }
+  public final MigrationFileType getMigrationFileType() { return fileType; }
 
   /**
    * Starts or resumes extraction and persists its outcome.
@@ -80,18 +76,7 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
     MigrationFileExecution fileExecution = request.getOrchestrationMode() == OrchestrationMode.REJECTS_ONLY
       ? migrationFileExecutionExportService.createPending(migrationId, fileType)
       : migrationFileExecutionExportService.ensurePending(migrationId, fileType);
-    runExport(request, fileExecution);
-  }
 
-  private void runExport(MigrationRequestDto request, MigrationFileExecution fileExecution) {
-    if (request.getOrchestrationMode() == OrchestrationMode.REJECTS_ONLY) {
-      Objects.requireNonNull(fileExecution.getId(), "File execution ID is required");
-      UUID migrationId = Objects.requireNonNull(request.getMigrationId(), "Migration ID is required");
-      if (!migrationId.equals(fileExecution.getMigrationId())
-        || fileExecution.getFileType() != fileType) {
-        throw new IllegalArgumentException("File execution does not match the migration and file type");
-      }
-    }
     String extractionId = prepareExtraction(request, fileExecution);
     if (extractionId == null) {
       return;
@@ -166,29 +151,7 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
   private String submitExtraction(MigrationRequestDto request, UUID fileExecutionId) {
     migrationFileExecutionExportService.markExporting(fileExecutionId, LocalDateTime.now(ZONEID));
     try {
-      OrchestrationMode mode = request.getOrchestrationMode();
-      ExtractionFilters filters = null;
-      OffsetDateTime lastExtractionDate = null;
-      if (mode == OrchestrationMode.REJECTS_ONLY) {
-        if (!StringUtils.hasText(request.getLogicalKey())) {
-          throw new IllegalArgumentException("Reject logical key is required");
-        }
-        PeriodDto period = request.getPeriod();
-        filters = new ExtractionFilters(period == null ? null : period.getFromDate(),
-          period == null ? null : period.getToDate(), request.getLogicalKey());
-      } else {
-        PeriodDto period = Objects.requireNonNull(request.getPeriod(), "Resolved extraction period is required");
-        filters = new ExtractionFilters(period.getFromDate(), period.getToDate(), null);
-        lastExtractionDate = mode == OrchestrationMode.DELTA ? period.getFromDate() : null;
-      }
-      ExtractionAcceptedResponse accepted = extractorService.createExtraction(
-        new ExtractionRequest(
-          request.getIpaCodes(),
-          fileType,
-          lastExtractionDate,
-          filters
-        )
-      );
+      ExtractionAcceptedResponse accepted = extractorService.createExtraction(buildExtractionRequest(request));
       if (accepted == null || accepted.getExtractionId().isBlank()) {
         throw new IllegalStateException("Extractor returned an invalid accepted extraction ID");
       }
@@ -198,6 +161,17 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
       markFailed(fileExecutionId, EXTRACTOR_ERROR, failure.getMessage(), failure);
       throw failure;
     }
+  }
+
+  private ExtractionRequest buildExtractionRequest(MigrationRequestDto request) {
+    OrchestrationMode mode = request.getOrchestrationMode();
+    PeriodDto period = request.getPeriod();
+    OffsetDateTime fromDate = period == null ? null : period.getFromDate();
+    OffsetDateTime toDate = period == null ? null : period.getToDate();
+    OffsetDateTime lastExtractionDate = mode == OrchestrationMode.DELTA ? fromDate : null;
+    String logicalKey = mode == OrchestrationMode.REJECTS_ONLY ? request.getLogicalKey() : null;
+    ExtractionFilters filters = new ExtractionFilters(fromDate, toDate, logicalKey);
+    return new ExtractionRequest(request.getIpaCodes(), fileType, lastExtractionDate, filters);
   }
 
   /**

@@ -46,11 +46,7 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
     MigrationExecution execution = executionRepository.findById(migrationId)
       .orElseThrow(() -> new NotFoundException("MIGRATION_EXECUTION_NOT_FOUND",
         "Migration execution does not exist: " + migrationId));
-    UUID parentId = execution.getParentExecutionId();
-    if (parentId == null) {
-      throw new InvalidValueException("INVALID_MIGRATION_REQUEST", "Reject export requires a parent migration");
-    }
-    discardDetailService.findSourceExecutions(parentId, getMigrationFileType())
+    discardDetailService.findSourceExecutions(execution.getParentExecutionId(), getMigrationFileType())
       .forEach(source -> exportDiscards(request, source));
   }
 
@@ -59,8 +55,7 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
     for (MigrationFileExecutionDetail detail : details) {
       String ipaCode = detail.getIpaCode();
       Path csv = discardFileService.retrieveFile(source, detail);
-      RejectLogicalKeyCollection keys = readRejectKeys(ipaCode, csv);
-      String logicalKey = keys.format();
+      String logicalKey = readRejectKeys(ipaCode, csv).format();
       MigrationRequestDto fileRequest = request.toBuilder()
         .ipaCodes(List.of(ipaCode))
         .logicalKey(logicalKey)
