@@ -10,6 +10,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTran
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.FAILED;
+import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.WARNING;
 
 /** Waits for the supplied file's PU upload on the existing asynchronous DAG worker. */
 @Service
@@ -62,11 +64,14 @@ public class TransferOutcomeCollector {
   }
 
   private void completeOutcome(MigrationFileExecution file) {
-    try {
-      discardFileService.downloadDiscardFiles(file);
-    } catch (RuntimeException failure) {
-      log.error("Discard file retrieval failed for file {} and upload {}", file.getId(), file.getUploadId(), failure);
-      throw failure;
+    if (file.getStatus() == FAILED || file.getStatus() == WARNING) {
+      try {
+        List<Path> discardFiles = discardFileService.downloadDiscardFiles(file);
+        transferOutcomeService.recordDiscardFileNames(file.getId(), file.getFileType(), discardFiles);
+      } catch (RuntimeException failure) {
+        log.error("Discard file processing failed for file {} and upload {}", file.getId(), file.getUploadId(), failure);
+        throw failure;
+      }
     }
     requireSuccessfulOutcome(file);
   }
