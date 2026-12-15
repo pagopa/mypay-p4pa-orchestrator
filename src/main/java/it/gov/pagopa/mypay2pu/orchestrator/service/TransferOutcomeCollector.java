@@ -65,13 +65,8 @@ public class TransferOutcomeCollector {
 
   private void completeOutcome(MigrationFileExecution file) {
     if (file.getStatus() == FAILED || file.getStatus() == WARNING) {
-      try {
-        List<Path> discardFiles = discardFileService.downloadDiscardFiles(file);
-        transferOutcomeService.recordDiscardFileNames(file.getId(), file.getFileType(), discardFiles);
-      } catch (RuntimeException failure) {
-        log.error("Discard file processing failed for file {} and upload {}", file.getId(), file.getUploadId(), failure);
-        throw failure;
-      }
+      List<Path> discardFiles = discardFileService.downloadDiscardFiles(file);
+      transferOutcomeService.recordDiscardFileNames(file.getId(), file.getFileType(), discardFiles);
     }
     requireSuccessfulOutcome(file);
   }

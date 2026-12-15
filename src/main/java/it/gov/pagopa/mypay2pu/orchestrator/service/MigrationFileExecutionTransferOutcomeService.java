@@ -140,9 +140,13 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
   ) {
     Map<String, MigrationFileExecutionDetail> detailsByFileName = new HashMap<>();
     for (MigrationFileExecutionDetail detail : details) {
-      addFileNameMapping(detailsByFileName, removeFileExtension(detail.getFileName()), detail);
-      addFileNameMapping(detailsByFileName,
-        removeFileExtension(normalizeDetailFileName(detail.getFileName(), fileType)), detail);
+      String fileName = detail.getFileName();
+      addFileNameMapping(detailsByFileName, removeFileExtension(fileName), detail);
+
+      String normalizedFileName = normalizeDetailFileName(fileName, fileType);
+      if (!normalizedFileName.equals(fileName)) {
+        addFileNameMapping(detailsByFileName, removeFileExtension(normalizedFileName), detail);
+      }
     }
     return detailsByFileName;
   }
