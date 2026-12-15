@@ -266,14 +266,16 @@ class TransferOutcomeCollectorTest {
   }
 
   @Test
-  void givenPuErrorWhenCollectThenPersistsFailureWithoutRequiringDetailsEndpoint() {
+  void givenPuErrorWhenCollectThenFetchesDetailsBeforePersistingFailure() {
     MigrationFileExecution failed = file(FAILED);
     failed.setUploadErrorCode("TRANSFER_OUTCOME_PU_FAILED");
     failed.setUploadErrorMsg("PU rejected upload");
     Uploads upload = upload(UploadsStatusEnum.ERROR);
     MigrationFileExecution pending = file(WAITING_PU);
+    List<UploadDetails> details = List.of();
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(upload);
-    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, upload, List.of())).thenReturn(failed);
+    when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(details);
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, upload, details)).thenReturn(failed);
 
     TransferOutcomeCollector collector = collector(1, NOW);
     ConflictException failure = assertThrows(ConflictException.class,
@@ -283,7 +285,8 @@ class TransferOutcomeCollectorTest {
     assertEquals("PU rejected upload", failure.getMessage());
     verify(discardFileServiceMock).downloadDiscardFiles(failed);
     verify(puMigrationServiceMock).getMigrationUpload(42L);
-    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, List.of());
+    verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, upload, details);
   }
 
   @Test
@@ -518,19 +521,24 @@ class TransferOutcomeCollectorTest {
 
   @ParameterizedTest
   @EnumSource(value = UploadsStatusEnum.class, names = {"UPLOADED", "PROCESSING"})
-  void givenPendingUploadThenPuErrorWhenCollectThenFailsWithoutFetchingErrorDetails(UploadsStatusEnum status) {
+  void givenPendingUploadThenPuErrorWhenCollectThenFetchesErrorDetails(UploadsStatusEnum status) {
     MigrationFileExecution pending = file(WAITING_PU);
     MigrationFileExecution failed = file(FAILED);
     failed.setUploadErrorCode("TRANSFER_OUTCOME_PU_FAILED");
     failed.setUploadErrorMsg("PU rejected upload");
     Uploads initial = upload(status);
     Uploads error = upload(UploadsStatusEnum.ERROR);
+    List<UploadDetails> errorDetails = List.of(
+      new UploadDetails().uploadId(42L).uploadDetailId(43L).fileName("IPA_TEST_2-organizations.csv")
+    );
     when(puMigrationServiceMock.getMigrationUpload(42L)).thenReturn(initial, error);
     if (status == UploadsStatusEnum.PROCESSING) {
-      when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of());
+      when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(List.of()).thenReturn(errorDetails);
+    } else {
+      when(puMigrationServiceMock.getMigrationUploadDetails(42L)).thenReturn(errorDetails);
     }
     when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, initial, List.of())).thenReturn(pending);
-    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, List.of())).thenReturn(failed);
+    when(transferOutcomeServiceMock.recordTransferOutcome(FILE_ID, error, errorDetails)).thenReturn(failed);
     TransferOutcomeCollector collector = collector(3, NOW);
 
     ConflictException failure = assertThrows(ConflictException.class,
@@ -545,7 +553,8 @@ class TransferOutcomeCollectorTest {
     }
     order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, initial, List.of());
     order.verify(puMigrationServiceMock).getMigrationUpload(42L);
-    order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, error, List.of());
+    order.verify(puMigrationServiceMock).getMigrationUploadDetails(42L);
+    order.verify(transferOutcomeServiceMock).recordTransferOutcome(FILE_ID, error, errorDetails);
     order.verify(discardFileServiceMock).downloadDiscardFiles(failed);
   }
 

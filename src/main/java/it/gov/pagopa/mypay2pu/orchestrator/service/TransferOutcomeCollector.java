@@ -76,9 +76,8 @@ public class TransferOutcomeCollector {
       checkDeadline(deadline, file);
       Uploads upload = puMigrationService.getMigrationUpload(file.getUploadId());
       validator.validateUpload(file, upload);
-      List<UploadDetails> details = upload.getStatus() == UploadsStatusEnum.PROCESSING
-        || upload.getStatus() == UploadsStatusEnum.COMPLETED
-        ? puMigrationService.getMigrationUploadDetails(file.getUploadId()) : List.of();
+      List<UploadDetails> details = upload.getStatus() == UploadsStatusEnum.UPLOADED
+        ? List.of() : puMigrationService.getMigrationUploadDetails(file.getUploadId());
       MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
       if (validator.isCompleted(updated)) {
         return updated;
