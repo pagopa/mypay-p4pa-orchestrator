@@ -140,8 +140,9 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
   ) {
     Map<String, MigrationFileExecutionDetail> detailsByFileName = new HashMap<>();
     for (MigrationFileExecutionDetail detail : details) {
-      addFileNameMapping(detailsByFileName, detail.getFileName(), detail);
-      addFileNameMapping(detailsByFileName, normalizeDetailFileName(detail.getFileName(), fileType), detail);
+      addFileNameMapping(detailsByFileName, removeFileExtension(detail.getFileName()), detail);
+      addFileNameMapping(detailsByFileName,
+        removeFileExtension(normalizeDetailFileName(detail.getFileName(), fileType)), detail);
     }
     return detailsByFileName;
   }
@@ -157,7 +158,7 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
         continue;
       }
 
-      String originalFileName = extractOriginalFileName(discardFileName);
+      String originalFileName = removeFileExtension(extractOriginalFileName(discardFileName));
       MigrationFileExecutionDetail detail = detailsByFileName.get(originalFileName);
       if (detail == null) {
         throw new InvalidValueException(INVALID_DISCARD_FILE,
@@ -180,6 +181,11 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
         "Invalid discard archive name: " + discardFileName);
     }
     return discardFileName.substring(DISCARD_ARCHIVE_PREFIX.length(), originalFileNameEnd);
+  }
+
+  private String removeFileExtension(String fileName) {
+    int extensionSeparator = fileName.lastIndexOf('.');
+    return extensionSeparator < 0 ? fileName : fileName.substring(0, extensionSeparator);
   }
 
   private void persistDiscardFileNames(

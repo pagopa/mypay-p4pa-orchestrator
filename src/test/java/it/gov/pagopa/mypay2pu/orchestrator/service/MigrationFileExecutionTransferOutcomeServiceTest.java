@@ -97,6 +97,20 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
+  void givenExtensionlessDebtPositionArchiveWhenRecordDiscardFileNamesThenMatchesCsvFilename() {
+    MigrationFileExecutionDetail original = exportedDetail(PLAIN_NAME);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
+    String migrationNameWithoutExtension = MIGRATION_NAME.substring(0, MIGRATION_NAME.lastIndexOf('.'));
+    Path discardFile = Path.of("discards", "ERROR-" + migrationNameWithoutExtension + ".zip");
+
+    service.recordDiscardFileNames(FILE_ID, MigrationFileType.DEBT_POSITIONS, List.of(discardFile));
+
+    assertEquals(discardFile.getFileName().toString(), original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock).saveAll(List.of(original));
+  }
+
+  @Test
   void givenUnmatchedErrorArchiveWhenRecordDiscardFileNamesThenFailsWithoutSaving() {
     MigrationFileExecutionDetail original = exportedDetail();
     when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
