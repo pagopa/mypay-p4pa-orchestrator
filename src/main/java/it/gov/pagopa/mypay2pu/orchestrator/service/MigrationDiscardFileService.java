@@ -20,6 +20,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -61,28 +62,23 @@ public class MigrationDiscardFileService {
 
     try {
       Files.createDirectories(discardDirectory);
-      Path archivePath = Files.createTempFile(tmpFolder, "discard-", ".zip");
-      try {
-        try (InputStream input = archive.getInputStream()) {
-          Files.copy(input, archivePath, StandardCopyOption.REPLACE_EXISTING);
-        }
-        return zipFileService.unzip(archivePath, discardDirectory);
-      } finally {
-        deleteArchive(archivePath);
-      }
+      return extractArchive(archive, discardDirectory);
     } catch (IOException failure) {
       throw new InvalidFileException("Cannot process discard archive for upload " + uploadId, failure);
     }
   }
 
-  /** Resolves a local discard CSV for its source detail. */
-  public Path retrieveFile(MigrationFileExecution migrationFileExecution, MigrationFileExecutionDetail detail) {
+  /** Extracts the discard archive into temporary storage for processing. */
+  public List<Path> retrieveFile(MigrationFileExecution migrationFileExecution, MigrationFileExecutionDetail detail) {
     log.debug("Retrieving discard migrationFileExecution for detail {}", detail.getId());
     try {
       Path discardDirectory = resolveDiscardDirectory(migrationFileExecution.getExtractionId());
-      Path discardFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
-      validateDiscardFile(detail, discardDirectory, discardFile);
-      return discardFile;
+      Path discardZipFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
+      validateDiscardFile(detail, discardDirectory, discardZipFile);
+      Path workingRoot = discardDirectory.resolve(tmpFolder.getFileName());
+      Files.createDirectories(workingRoot);
+      Path workingDirectory = Files.createTempDirectory(workingRoot, detail.getIpaCode().concat("-extracted-"));
+      return extractArchive(new FileSystemResource(discardZipFile), workingDirectory);
     } catch (InvalidPathException failure) {
       throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
         "Invalid discard path for detail " + detail.getId());
@@ -91,6 +87,30 @@ public class MigrationDiscardFileService {
         "Local discard migrationFileExecution does not exist for detail " + detail.getId());
     } catch (IOException failure) {
       throw new InvalidFileException("Cannot resolve discard migrationFileExecution for detail " + detail.getId(), failure);
+    }
+  }
+
+  private List<Path> extractArchive(Resource archive, Path targetDirectory) throws IOException {
+    Path archivePath = Files.createTempFile(tmpFolder, "discard-", ".zip");
+    try {
+      try (InputStream input = archive.getInputStream()) {
+        Files.copy(input, archivePath, StandardCopyOption.REPLACE_EXISTING);
+      }
+      return zipFileService.unzip(archivePath, targetDirectory);
+    } finally {
+      deleteArchive(archivePath);
+    }
+  }
+
+  public void deletion(List<Path> pathsToDelete) {
+    if (pathsToDelete != null && !pathsToDelete.isEmpty()) {
+      for (Path pathToDelete : pathsToDelete) {
+        try {
+          Files.delete(pathToDelete);
+        } catch (IOException e) {
+          log.warn("Error occurred while deleting file: {} {}", pathToDelete, e.getMessage());
+        }
+      }
     }
   }
 

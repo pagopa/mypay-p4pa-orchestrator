@@ -15,6 +15,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.RejectLogicalKeyCollection;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -53,10 +54,21 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
   }
 
   private void exportDiscards(MigrationRequestDto request, MigrationFileExecution source) {
-    List<MigrationFileExecutionDetail> details = discardDetailService.findDiscardDetails(source);
-    for (MigrationFileExecutionDetail detail : details) {
+    List<Path> retrievedFiles = new ArrayList<>();
+    try {
+      List<MigrationFileExecutionDetail> details = discardDetailService.findDiscardDetails(source);
+      details.forEach(detail -> exportDiscard(request, source, detail, retrievedFiles));
+    } finally {
+      discardFileService.deletion(retrievedFiles);
+    }
+  }
+
+  private void exportDiscard(MigrationRequestDto request, MigrationFileExecution source,
+                             MigrationFileExecutionDetail detail, List<Path> retrievedFiles) {
+    List<Path> files = discardFileService.retrieveFile(source, detail);
+    retrievedFiles.addAll(files);
+    for (Path csv : files) {
       String ipaCode = detail.getIpaCode();
-      Path csv = discardFileService.retrieveFile(source, detail);
       String logicalKey = readRejectKeys(ipaCode, csv).format();
       MigrationRequestDto fileRequest = request.toBuilder()
         .ipaCodes(List.of(ipaCode))

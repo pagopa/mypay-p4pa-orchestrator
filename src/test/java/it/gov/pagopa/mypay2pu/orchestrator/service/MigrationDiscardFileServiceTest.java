@@ -35,6 +35,7 @@ import org.springframework.core.io.Resource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -81,8 +82,30 @@ class MigrationDiscardFileServiceTest {
     Path discard = discardDirectory().resolve("nested").resolve("errors.csv");
     assertEquals(List.of(discard), result);
     assertEquals(CONTENT, Files.readString(discard, StandardCharsets.UTF_8));
-    assertEquals(discard, service.retrieveFile(sourceExecution, detail(Path.of("nested", "errors.csv").toString())));
     assertTrue(Files.isDirectory(discardDirectory()));
+    assertTmpDirectoryIsEmpty();
+  }
+
+  @Test
+  void givenPuArchiveContainingDiscardZipWhenDownloadedAndRetrievedThenOnlyDiscardZipPersists() throws IOException {
+    byte[] innerZip = archive("nested/errors.csv", CONTENT).getInputStream().readAllBytes();
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(output)) {
+      zip.putNextEntry(new ZipEntry("discard.zip"));
+      zip.write(innerZip);
+      zip.closeEntry();
+    }
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(new ByteArrayResource(output.toByteArray()));
+
+    Path discard = service.downloadDiscardFiles(sourceExecution).getFirst();
+    List<Path> files = service.retrieveFile(sourceExecution, detail("discard.zip"));
+    Path csv = files.getFirst();
+
+    assertEquals(CONTENT, Files.readString(csv));
+    service.deletion(files);
+    assertTrue(Files.exists(discard));
+    assertFalse(Files.exists(csv));
+    assertWorkingDirectoryContainsNoFiles();
     assertTmpDirectoryIsEmpty();
   }
 
@@ -194,14 +217,149 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
-  void givenNestedExtractionIdWhenRetrieveFileThenReturnsFile() throws IOException {
+  void givenNestedExtractionIdWhenRetrieveFileThenExtractsCsvAndCleansTemporaryFiles() throws IOException {
     sourceExecution.setExtractionId(Path.of("nested", "extraction").toString());
     Path discard = Files.createDirectories(extractorOutputPath.resolve("nested").resolve("extraction").resolve("discards"))
-      .resolve("discard.csv");
-    Files.writeString(discard, CONTENT);
-    MigrationFileExecutionDetail discardDetail = detail("discard.csv");
+      .resolve("discard.zip");
+    Files.write(discard, archive("nested/discard.csv", CONTENT).getInputStream().readAllBytes());
+    MigrationFileExecutionDetail discardDetail = detail("discard.zip");
 
-    assertEquals(discard, service.retrieveFile(sourceExecution, discardDetail));
+    List<Path> files = service.retrieveFile(sourceExecution, discardDetail);
+    Path csv = files.getFirst();
+
+    assertTrue(workingRoot().relativize(csv).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertEquals(CONTENT, Files.readString(csv));
+    service.deletion(files);
+    assertTrue(Files.exists(discard));
+    assertFalse(Files.exists(csv));
+    assertWorkingDirectoryContainsNoFiles();
+  }
+
+  @Test
+  void givenDistinctDiscardsWithSameCsvNameWhenRetrievedThenExtractionsAreIsolated() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Files.write(discardDirectory().resolve("first.zip"), archive("errors.csv", "first").getInputStream().readAllBytes());
+    Files.write(discardDirectory().resolve("second.zip"), archive("errors.csv", "second").getInputStream().readAllBytes());
+
+    List<Path> firstFiles = service.retrieveFile(sourceExecution, detail("first.zip"));
+    List<Path> secondFiles = service.retrieveFile(sourceExecution, detail("second.zip"));
+    Path first = firstFiles.getFirst();
+    Path second = secondFiles.getFirst();
+
+    assertNotEquals(first, second);
+    assertTrue(workingRoot().relativize(first).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertTrue(workingRoot().relativize(second).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertEquals("first", Files.readString(first));
+    assertEquals("second", Files.readString(second));
+    service.deletion(firstFiles);
+    assertEquals("second", Files.readString(second));
+    service.deletion(secondFiles);
+    assertWorkingDirectoryContainsNoFiles();
+  }
+
+  @Test
+  void givenDifferentIpaCodesWhenRetrieveFileThenUsesIpaPrefixedDirectories() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Files.write(discardDirectory().resolve("discard.zip"), archive("errors.csv", CONTENT).getInputStream().readAllBytes());
+    MigrationFileExecutionDetail first = detail("discard.zip");
+    MigrationFileExecutionDetail second = detail("discard.zip");
+    second.setIpaCode("IPA2");
+
+    List<Path> firstFiles = service.retrieveFile(sourceExecution, first);
+    List<Path> secondFiles = service.retrieveFile(sourceExecution, second);
+
+    assertTrue(workingRoot().relativize(firstFiles.getFirst()).getName(0).toString().startsWith("IPA1-extracted-"));
+    assertTrue(workingRoot().relativize(secondFiles.getFirst()).getName(0).toString().startsWith("IPA2-extracted-"));
+    service.deletion(firstFiles);
+    service.deletion(secondFiles);
+  }
+
+  @Test
+  void givenSameDiscardWhenRetrieveFileTwiceThenExtractionsAreIsolated() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Files.write(discardDirectory().resolve("discard.zip"), archive("errors.csv", CONTENT).getInputStream().readAllBytes());
+    MigrationFileExecutionDetail discardDetail = detail("discard.zip");
+
+    List<Path> firstFiles = service.retrieveFile(sourceExecution, discardDetail);
+    List<Path> secondFiles = service.retrieveFile(sourceExecution, discardDetail);
+
+    assertNotEquals(firstFiles.getFirst(), secondFiles.getFirst());
+    service.deletion(firstFiles);
+    assertEquals(CONTENT, Files.readString(secondFiles.getFirst()));
+    service.deletion(secondFiles);
+    assertTmpDirectoryIsEmpty();
+  }
+
+  @Test
+  void givenZipWithMultipleFilesWhenRetrieveFileThenReturnsExtractedFiles() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Path discard = discardDirectory().resolve("discard.zip");
+    Files.write(discard, archive("first.csv", "first", "nested/second.csv", "second").getInputStream().readAllBytes());
+
+    List<Path> files = service.retrieveFile(sourceExecution, detail("discard.zip"));
+
+    assertEquals(2, files.size());
+    assertEquals("first", Files.readString(files.getFirst()));
+    assertEquals("second", Files.readString(files.getLast()));
+    service.deletion(files);
+    assertTrue(Files.exists(discard));
+    assertWorkingDirectoryContainsNoFiles();
+  }
+
+  @Test
+  void givenEmptyZipWhenRetrieveFileThenReturnsNoFilesAndCleansTemporaryArchive() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Path discard = discardDirectory().resolve("discard.zip");
+    Files.write(discard, archive().getInputStream().readAllBytes());
+
+    assertEquals(List.of(), service.retrieveFile(sourceExecution, detail("discard.zip")));
+    assertTrue(Files.exists(discard));
+    assertWorkingDirectoryContainsNoFiles();
+    assertTmpDirectoryIsEmpty();
+  }
+
+  @Test
+  void givenZipSlipWhenRetrieveFileThenRejectsUnsafePath() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Path discard = discardDirectory().resolve("discard.zip");
+    Files.write(discard, archive("errors.csv", CONTENT, "../outside.csv", "unsafe").getInputStream().readAllBytes());
+    MigrationFileExecutionDetail discardDetail = detail("discard.zip");
+
+    assertThrows(InvalidFileException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
+    assertTrue(Files.exists(discard));
+    assertFalse(Files.exists(workingRoot().resolve("outside.csv")));
+  }
+
+  @Test
+  void givenInvalidZipWhenRetrieveFileThenReturnsNoFilesAndCleansTemporaryArchive() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Path discard = Files.writeString(discardDirectory().resolve("discard.zip"), "not a zip");
+
+    assertEquals(List.of(), service.retrieveFile(sourceExecution, detail("discard.zip")));
+    assertTrue(Files.exists(discard));
+    assertWorkingDirectoryContainsNoFiles();
+    assertTmpDirectoryIsEmpty();
+  }
+
+  @Test
+  void givenZipExceedingLimitWhenRetrieveFileThenFails() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Path discard = discardDirectory().resolve("discard.zip");
+    Files.write(discard, archive("nested/errors.csv", "x".repeat(4097)).getInputStream().readAllBytes());
+    MigrationFileExecutionDetail discardDetail = detail("discard.zip");
+
+    assertThrows(InvalidFileException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
+    assertTrue(Files.exists(discard));
+  }
+
+  @Test
+  void givenMissingFileWhenDeletionThenContinuesDeletingRemainingFiles() throws IOException {
+    Path missing = testDirectory.resolve("missing.csv");
+    Path file = Files.writeString(testDirectory.resolve("temporary.csv"), CONTENT);
+
+    service.deletion(List.of(missing, file));
+
+    assertFalse(Files.exists(file));
   }
 
   @Test
@@ -235,7 +393,7 @@ class MigrationDiscardFileServiceTest {
 
   private static MigrationFileExecutionDetail detail(String fileName) {
     return MigrationFileExecutionDetail.builder().id(UUID.randomUUID()).migrationFileExecutionId(FILE_ID)
-      .discardFileName(fileName).build();
+      .ipaCode("IPA1").discardFileName(fileName).build();
   }
 
   private void assertTmpDirectoryIsEmpty() {
@@ -244,6 +402,17 @@ class MigrationDiscardFileServiceTest {
     } catch (IOException failure) {
       throw new AssertionError("Cannot inspect temporary folder", failure);
     }
+  }
+
+  private void assertWorkingDirectoryContainsNoFiles() throws IOException {
+    try (Stream<Path> entries = Files.walk(workingRoot())) {
+      assertTrue(entries.noneMatch(Files::isRegularFile));
+    }
+  }
+
+  private Path workingRoot() {
+    return extractorOutputPath.resolve(sourceExecution.getExtractionId())
+      .resolve("discards").resolve(tmpFolder.getFileName());
   }
 
   private MigrationFileExecution file(Long uploadId) {

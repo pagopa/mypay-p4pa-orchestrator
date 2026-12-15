@@ -8,6 +8,8 @@ import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionStatus;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionStatusResponse;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
+import it.gov.pagopa.mypay2pu.orchestrator.config.FoldersProperties;
+import it.gov.pagopa.mypay2pu.orchestrator.config.MigrationTransferProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
@@ -22,6 +24,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositions.DebtPositionsMigrationExportRejectionOnlyOperation;
@@ -44,6 +47,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -59,6 +63,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.eq;
@@ -172,8 +178,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
     when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(first, second));
-    when(fileServiceMock.retrieveFile(source, first)).thenReturn(firstCsv);
-    when(fileServiceMock.retrieveFile(source, second)).thenReturn(secondCsv);
+    when(fileServiceMock.retrieveFile(source, first)).thenReturn(List.of(firstCsv));
+    when(fileServiceMock.retrieveFile(source, second)).thenReturn(List.of(secondCsv));
     when(exportServiceMock.createPending(MIGRATION_ID, TYPE)).thenReturn(pending(firstId), pending(secondId));
     ExtractionRequest firstRequest = new ExtractionRequest(List.of("IPA1"), TYPE, null,
       new ExtractionFilters(FROM, TO, "A,B"));
@@ -193,6 +199,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(detailServiceMock).findDiscardDetails(source);
     verify(fileServiceMock).retrieveFile(source, first);
     verify(fileServiceMock).retrieveFile(source, second);
+    verify(fileServiceMock).deletion(List.of(firstCsv, secondCsv));
     verify(exportServiceMock, times(2)).createPending(MIGRATION_ID, TYPE);
     verify(exportServiceMock).markExporting(eq(firstId), isA(LocalDateTime.class));
     verify(exportServiceMock).markExporting(eq(secondId), isA(LocalDateTime.class));
@@ -217,7 +224,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
     when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
-    when(fileServiceMock.retrieveFile(source, detail)).thenReturn(file);
+    when(fileServiceMock.retrieveFile(source, detail)).thenReturn(List.of(file));
     var operation = lifecycleOperation(TYPE);
     var request = request();
 
@@ -228,6 +235,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(detailServiceMock).findSourceExecutions(PARENT_ID, TYPE);
     verify(detailServiceMock).findDiscardDetails(source);
     verify(fileServiceMock).retrieveFile(source, detail);
+    verify(fileServiceMock).deletion(List.of(file));
   }
 
   @ParameterizedTest
@@ -254,7 +262,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, type)).thenReturn(List.of(source));
     when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
-    when(fileServiceMock.retrieveFile(source, detail)).thenReturn(file);
+    when(fileServiceMock.retrieveFile(source, detail)).thenReturn(List.of(file));
     var operation = lifecycleOperation(type);
     var request = request();
 
@@ -265,19 +273,78 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(detailServiceMock).findSourceExecutions(PARENT_ID, type);
     verify(detailServiceMock).findDiscardDetails(source);
     verify(fileServiceMock).retrieveFile(source, detail);
+    verify(fileServiceMock).deletion(List.of(file));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void givenDiscardZipWhenExecuteThenRemovesTemporaryCsvAfterReading(boolean valid) throws IOException {
+    Path output = Files.createDirectory(temporaryDirectory.resolve("output"));
+    Path tmp = temporaryDirectory.resolve("tmp");
+    Path discards = Files.createDirectories(output.resolve("extraction").resolve("discards"));
+    Path zipPath = discards.resolve("discard.zip");
+    try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipPath))) {
+      zip.putNextEntry(new ZipEntry("nested/discard.csv"));
+      zip.write(("Ipa Code;iuv\n" + (valid ? "IPA1;A\n" : "")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    var fileService = new MigrationDiscardFileService(null, new ZipFileService(10, 4096, 100),
+      new FoldersProperties(tmp.toString()),
+      new MigrationTransferProperties(new MigrationTransferProperties.Storage(output.toString())));
+    MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID())
+      .extractionId("extraction").build();
+    MigrationFileExecutionDetail detail = MigrationFileExecutionDetail.builder().id(UUID.randomUUID())
+      .ipaCode("IPA1").discardFileName("discard.zip").build();
+    when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
+      MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
+    when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
+    when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
+    var operation = lifecycleOperation(TYPE, fileService);
+    if (valid) {
+      UUID id = UUID.randomUUID();
+      when(exportServiceMock.createPending(MIGRATION_ID, TYPE)).thenReturn(pending(id));
+      ExtractionRequest extractionRequest = new ExtractionRequest(List.of("IPA1"), TYPE, null,
+        new ExtractionFilters(FROM, TO, "A"));
+      when(extractorServiceMock.createExtraction(extractionRequest)).thenReturn(new ExtractionAcceptedResponse("job"));
+      when(extractorServiceMock.getExtractionStatus("job")).thenReturn(completed("job"));
+
+      operation.execute(request().period(new PeriodDto(FROM, TO)));
+
+      verify(exportServiceMock).createPending(MIGRATION_ID, TYPE);
+      verify(exportServiceMock).markExporting(eq(id), isA(LocalDateTime.class));
+      verify(extractorServiceMock).createExtraction(extractionRequest);
+      verify(exportServiceMock).recordExtractionAccepted(id, "job");
+      verify(extractorServiceMock).getExtractionStatus("job");
+      verify(exportServiceMock).markExported(id, List.of(), TO.toLocalDateTime());
+    } else {
+      var migrationRequest = request();
+      assertThrows(InvalidValueException.class, () -> operation.execute(migrationRequest));
+    }
+    verify(executionRepositoryMock).findById(MIGRATION_ID);
+    verify(detailServiceMock).findSourceExecutions(PARENT_ID, TYPE);
+    verify(detailServiceMock).findDiscardDetails(source);
+    assertTrue(Files.exists(zipPath));
+    try (Stream<Path> entries = Files.walk(discards.resolve(tmp.getFileName()))) {
+      assertTrue(entries.noneMatch(Files::isRegularFile));
+    }
   }
 
   private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type) {
+    return lifecycleOperation(type, fileServiceMock);
+  }
+
+  private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type,
+                                                                        MigrationDiscardFileService fileService) {
     var polling = new ExtractionPollingProperties(Duration.ofSeconds(10), Duration.ofMinutes(30),
       new ExtractionPollingProperties.Timeouts(
         new ExtractionPollingProperties.Defaults(Duration.ofMinutes(30), Duration.ofHours(1)), null));
     return switch (type) {
       case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(extractorServiceMock,
-        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileServiceMock, csv);
+        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileService, csv);
       case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(
-        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileServiceMock);
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileService);
       case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(
-        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileServiceMock);
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileService);
       default -> throw new IllegalArgumentException("Unexpected file type: " + type);
     };
   }
