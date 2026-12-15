@@ -263,6 +263,15 @@ class MigrationRequestValidatorTest {
     assertEquals("migrationId is required when orchestrationMode is DELTA", exception.getMessage());
   }
 
+  @Test
+  void givenDeltaWithoutPeriodWhenValidateThenAcceptRequest() {
+    MigrationRequestDto request = request(MigrationAction.COMPLETE, OrchestrationMode.DELTA)
+      .migrationId(UUID.randomUUID())
+      .fileTypesToInclude(List.of(MigrationFileType.DEBT_POSITIONS));
+
+    assertDoesNotThrow(() -> validator.validate(request));
+  }
+
   @ParameterizedTest
   @EnumSource(value = MigrationFileType.class, names = {
     "ORGANIZATIONS", "ORG_SIL_SERVICES", "DEBT_POSITIONS_TYPE",
@@ -393,19 +402,14 @@ class MigrationRequestValidatorTest {
 
   @ParameterizedTest
   @EnumSource(value = MigrationAction.class, names = {"EXPORT", "COMPLETE"})
-  void givenRejectsOnlyWithExistingParentWhenValidateThenRejectUntilDiscardKeysAreAvailable(MigrationAction action) {
+  void givenRejectsOnlyWithExistingParentWhenValidateThenAcceptRequest(MigrationAction action) {
     UUID parentId = UUID.randomUUID();
     MigrationRequestDto request = request(action, OrchestrationMode.REJECTS_ONLY);
     request.setMigrationId(parentId);
     when(migrationExecutionRepositoryMock.findById(parentId))
       .thenReturn(Optional.of(MigrationExecution.builder().id(parentId).build()));
 
-    InvalidValueException exception = assertThrows(InvalidValueException.class, () -> validator.validate(request));
-
-    assertEquals(
-      "orchestrationMode REJECTS_ONLY is unavailable because discard-key data is not yet available",
-      exception.getMessage()
-    );
+    validator.validate(request);
     verify(migrationExecutionRepositoryMock).findById(parentId);
   }
 

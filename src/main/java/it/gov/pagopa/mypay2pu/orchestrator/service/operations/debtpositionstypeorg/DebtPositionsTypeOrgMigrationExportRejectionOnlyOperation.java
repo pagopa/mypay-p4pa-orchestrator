@@ -4,6 +4,9 @@ import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.reject.DebtPositionsTypeOrgTransferDiscardDTO;
+import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionRepository;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
@@ -19,10 +22,14 @@ public class DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation extends A
   private final CsvService csvService;
 
   public DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation(ExtractorService extractorService,
-                                                      MigrationFileExecutionExportService migrationFileExecutionExportService,
-                                                      ExtractionPollingProperties pollingProperties,
-                                                      CsvService csvService) {
-    super(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, extractorService, migrationFileExecutionExportService, pollingProperties);
+                                                                   MigrationFileExecutionExportService migrationFileExecutionExportService,
+                                                                   ExtractionPollingProperties pollingProperties,
+                                                                   MigrationExecutionRepository executionRepository,
+                                                                   MigrationDiscardDetailService discardDetailService,
+                                                                   MigrationDiscardFileService discardFileService,
+                                                                   CsvService csvService) {
+    super(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, extractorService, migrationFileExecutionExportService, pollingProperties,
+      executionRepository, discardDetailService, discardFileService);
     this.csvService = csvService;
   }
 

@@ -9,6 +9,9 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionS
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionRepository;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportOperation;
@@ -63,10 +66,17 @@ class MigrationExportOperationsTest {
   private ExtractorService extractorServiceMock;
   @Mock
   private MigrationFileExecutionExportService fileExecutionServiceMock;
+  @Mock
+  private MigrationExecutionRepository executionRepositoryMock;
+  @Mock
+  private MigrationDiscardDetailService discardDetailServiceMock;
+  @Mock
+  private MigrationDiscardFileService discardFileServiceMock;
 
   @AfterEach
   void verifyMocks() {
-    verifyNoMoreInteractions(extractorServiceMock, fileExecutionServiceMock);
+    verifyNoMoreInteractions(extractorServiceMock, fileExecutionServiceMock,
+      executionRepositoryMock, discardDetailServiceMock, discardFileServiceMock);
   }
 
   @ParameterizedTest
@@ -104,6 +114,9 @@ class MigrationExportOperationsTest {
     try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
       context.registerBean(ExtractorService.class, () -> extractorServiceMock);
       context.registerBean(MigrationFileExecutionExportService.class, () -> fileExecutionServiceMock);
+      context.registerBean(MigrationExecutionRepository.class, () -> executionRepositoryMock);
+      context.registerBean(MigrationDiscardDetailService.class, () -> discardDetailServiceMock);
+      context.registerBean(MigrationDiscardFileService.class, () -> discardFileServiceMock);
       context.registerBean(CsvService.class, () -> new CsvService(';', '"'));
       context.registerBean(ExtractionPollingProperties.class,
         () -> new ExtractionPollingProperties(Duration.ofSeconds(10), Duration.ofMinutes(30),

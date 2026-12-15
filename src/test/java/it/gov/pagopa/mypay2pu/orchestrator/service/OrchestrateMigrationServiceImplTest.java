@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -149,7 +150,7 @@ class OrchestrateMigrationServiceImplTest {
 
   @ParameterizedTest
   @EnumSource(value = MigrationAction.class, names = {"EXPORT", "COMPLETE"})
-  void givenRejectsOnlyWithUnavailableDiscardKeysWhenStartMigrationThenRejectsBeforeSavingOrDispatching(
+  void givenRejectsOnlyWithExistingParentWhenStartMigrationThenSavesAndDispatches(
     MigrationAction action
   ) {
     MigrationRequestDto request = request(action);
@@ -157,14 +158,23 @@ class OrchestrateMigrationServiceImplTest {
     UUID parentId = UUID.randomUUID();
     request.setMigrationId(parentId);
     when(migrationExecutionRepositoryMock.findById(parentId)).thenReturn(Optional.of(execution(parentId)));
+    when(migrationExecutionRepositoryMock.save(isA(MigrationExecution.class))).thenAnswer(invocation -> {
+      MigrationExecution saved = invocation.getArgument(0);
+      saved.setId(UUID.randomUUID());
+      return saved;
+    });
+    when(migrationActionExecutorMock.execute(same(request), isA(MigrationExecution.class)))
+      .thenReturn(CompletableFuture.completedFuture(null));
 
-    InvalidValueException failure = assertThrows(InvalidValueException.class, () -> service.startMigration(request));
+    MigrationResponseDto response = service.startMigration(request);
 
-    assertEquals(
-      "orchestrationMode REJECTS_ONLY is unavailable because discard-key data is not yet available",
-      failure.getMessage()
-    );
-    verify(migrationExecutionRepositoryMock).findById(parentId);
+    ArgumentCaptor<MigrationExecution> executionCaptor = ArgumentCaptor.forClass(MigrationExecution.class);
+    verify(migrationExecutionRepositoryMock, times(2)).findById(parentId);
+    verify(migrationExecutionRepositoryMock).save(executionCaptor.capture());
+    verify(migrationActionExecutorMock).execute(same(request), same(executionCaptor.getValue()));
+    assertEquals(parentId, executionCaptor.getValue().getParentExecutionId());
+    assertEquals(action, response.getAction());
+    assertEquals(MigrationExecutionStatus.RUNNING, response.getStatus());
   }
 
   @Test

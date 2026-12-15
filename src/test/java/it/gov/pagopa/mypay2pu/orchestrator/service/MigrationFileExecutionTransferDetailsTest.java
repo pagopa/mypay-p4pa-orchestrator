@@ -43,6 +43,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -78,6 +80,42 @@ class MigrationFileExecutionTransferDetailsTest {
   private MigrationFileExecutionTransferService transferService;
   @Autowired
   private MigrationFileExecutionTransferOutcomeService transferOutcomeService;
+  @Autowired
+  private PlatformTransactionManager transactionManager;
+
+  @Test
+  void givenTwoSourcesWhenCreatePendingThenPersistsDistinctExecutionsForSameType() {
+    UUID parentMigrationId = UUID.randomUUID();
+    UUID migrationId = UUID.randomUUID();
+    MigrationFileExecution firstSource = executionRepository.save(MigrationFileExecution.builder()
+      .migrationId(parentMigrationId).fileType(FILE_TYPE).status(MigrationFileExecutionStatus.WARNING).build());
+    MigrationFileExecution secondSource = executionRepository.save(MigrationFileExecution.builder()
+      .migrationId(parentMigrationId).fileType(FILE_TYPE).status(MigrationFileExecutionStatus.WARNING).build());
+
+    List<MigrationFileExecution> created = List.of(firstSource, secondSource).stream()
+      .map(source -> exportService.createPending(migrationId, source.getFileType())).toList();
+
+    List<MigrationFileExecution> persisted =
+      executionRepository.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(migrationId, FILE_TYPE);
+    assertEquals(2, persisted.size());
+    assertEquals(2, created.stream().map(MigrationFileExecution::getId).distinct().count());
+    assertEquals(created.stream().map(MigrationFileExecution::getId).collect(Collectors.toSet()),
+      persisted.stream().map(MigrationFileExecution::getId).collect(Collectors.toSet()));
+    assertTrue(persisted.stream().allMatch(file -> file.getStatus() == MigrationFileExecutionStatus.PENDING));
+  }
+
+  @Test
+  void givenEnclosingTransactionFailureWhenCreatePendingThenRollsBackCreation() {
+    UUID migrationId = UUID.randomUUID();
+    TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+    assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status -> {
+      exportService.createPending(migrationId, FILE_TYPE);
+      throw new IllegalStateException("Force transaction rollback");
+    }));
+
+    assertTrue(executionRepository.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(migrationId, FILE_TYPE).isEmpty());
+  }
 
   @Test
   void givenExecutionsWithSameMigrationAndTypeWhenExportingThenUpdatesOnlySelectedExecution() {

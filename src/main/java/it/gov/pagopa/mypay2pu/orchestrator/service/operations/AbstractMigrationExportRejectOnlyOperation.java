@@ -5,28 +5,65 @@ import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
+import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionRepository;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.RejectLogicalKeyCollection;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import org.springframework.util.StringUtils;
 
-/** Provides type-specific reject CSV readers without enabling reject exports yet. */
+/** Exports each discard file separately using its type-specific CSV reader. */
 public abstract class AbstractMigrationExportRejectOnlyOperation extends AbstractMigrationExportOperation
   implements MigrationExportRejectsOnlyOperation {
+
+  private final MigrationExecutionRepository executionRepository;
+  private final MigrationDiscardDetailService discardDetailService;
+  private final MigrationDiscardFileService discardFileService;
 
   protected AbstractMigrationExportRejectOnlyOperation(MigrationFileType fileType,
                                                        ExtractorService extractorService,
                                                        MigrationFileExecutionExportService exportService,
-                                                       ExtractionPollingProperties pollingProperties) {
+                                                       ExtractionPollingProperties pollingProperties,
+                                                       MigrationExecutionRepository executionRepository,
+                                                       MigrationDiscardDetailService discardDetailService,
+                                                       MigrationDiscardFileService discardFileService) {
     super(fileType, extractorService, exportService, pollingProperties);
+    this.executionRepository = executionRepository;
+    this.discardDetailService = discardDetailService;
+    this.discardFileService = discardFileService;
   }
 
   @Override
   public final void execute(MigrationRequestDto request) {
-    // TODO: Find reject details, create atomic executions, resolve each logical key with
-    // readRejectKeys, validate and build each request, then call super.execute for each
-    // request and associate the source file with its execution.
-    throw new InvalidValueException("REJECTS_ONLY_NOT_SUPPORTED", "Reject-only export is not yet supported");
+    UUID migrationId = Objects.requireNonNull(request.getMigrationId(),
+      "Migration ID is required for REJECTS_ONLY export");
+    MigrationExecution execution = executionRepository.findById(migrationId)
+      .orElseThrow(() -> new NotFoundException("MIGRATION_EXECUTION_NOT_FOUND",
+        "Migration execution does not exist: " + migrationId));
+    discardDetailService.findSourceExecutions(execution.getParentExecutionId(), getMigrationFileType())
+      .forEach(source -> exportDiscards(request, source));
+  }
+
+  private void exportDiscards(MigrationRequestDto request, MigrationFileExecution source) {
+    List<MigrationFileExecutionDetail> details = discardDetailService.findDiscardDetails(source);
+    for (MigrationFileExecutionDetail detail : details) {
+      String ipaCode = detail.getIpaCode();
+      Path csv = discardFileService.retrieveFile(source, detail);
+      String logicalKey = readRejectKeys(ipaCode, csv).format();
+      MigrationRequestDto fileRequest = request.toBuilder()
+        .ipaCodes(List.of(ipaCode))
+        .logicalKey(logicalKey)
+        .build();
+      super.execute(fileRequest);
+    }
   }
 
   /** Reads the identifiers for this file type from a reject CSV. */

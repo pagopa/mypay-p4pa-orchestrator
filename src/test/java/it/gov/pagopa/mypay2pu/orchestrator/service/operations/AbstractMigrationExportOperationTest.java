@@ -36,7 +36,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -125,6 +124,88 @@ class AbstractMigrationExportOperationTest {
   }
 
   @Test
+  void givenPendingFileWhenExecuteThenUsesItsId() {
+    UUID selectedId = UUID.randomUUID();
+    MigrationFileExecution selected = selectedFile(selectedId, MIGRATION_ID, FILE_TYPE,
+      MigrationFileExecutionStatus.PENDING, null);
+    when(migrationFileExecutionServiceMock.ensurePending(MIGRATION_ID, FILE_TYPE)).thenReturn(selected);
+    when(extractorServiceMock.createExtraction(EXTRACTION_REQUEST))
+      .thenReturn(new ExtractionAcceptedResponse(EXTRACTION_ID));
+    when(extractorServiceMock.getExtractionStatus(EXTRACTION_ID)).thenReturn(
+      newExtractionStatusResponse(EXTRACTION_ID, ExtractionStatus.COMPLETED, List.of())
+    );
+
+    operation.execute(request());
+
+    InOrder calls = inOrder(migrationFileExecutionServiceMock, extractorServiceMock);
+    calls.verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
+    calls.verify(migrationFileExecutionServiceMock).markExporting(eq(selectedId), isA(LocalDateTime.class));
+    calls.verify(extractorServiceMock).createExtraction(EXTRACTION_REQUEST);
+    calls.verify(migrationFileExecutionServiceMock).recordExtractionAccepted(selectedId, EXTRACTION_ID);
+    calls.verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
+    calls.verify(migrationFileExecutionServiceMock).markExported(selectedId, List.of(), COMPLETED_AT);
+  }
+
+  @Test
+  void givenExportingFileWhenExecuteThenResumesItsExtractionUsingItsId() {
+    UUID selectedId = UUID.randomUUID();
+    MigrationFileExecution selected = selectedFile(selectedId, MIGRATION_ID, FILE_TYPE,
+      MigrationFileExecutionStatus.EXPORTING, EXTRACTION_ID);
+    when(migrationFileExecutionServiceMock.ensurePending(MIGRATION_ID, FILE_TYPE)).thenReturn(selected);
+    when(extractorServiceMock.getExtractionStatus(EXTRACTION_ID)).thenReturn(
+      newExtractionStatusResponse(EXTRACTION_ID, ExtractionStatus.COMPLETED, List.of())
+    );
+
+    operation.execute(request());
+
+    verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
+    verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
+    verify(migrationFileExecutionServiceMock).markExported(selectedId, List.of(), COMPLETED_AT);
+  }
+
+  @Test
+  void givenExportingFileWhenExecuteFailsThenMarksItsIdFailed() {
+    UUID selectedId = UUID.randomUUID();
+    MigrationFileExecution selected = selectedFile(selectedId, MIGRATION_ID, FILE_TYPE,
+      MigrationFileExecutionStatus.EXPORTING, EXTRACTION_ID);
+    ResourceAccessException failure = new ResourceAccessException("status unavailable");
+    MigrationRequestDto request = request();
+    when(migrationFileExecutionServiceMock.ensurePending(MIGRATION_ID, FILE_TYPE)).thenReturn(selected);
+    when(extractorServiceMock.getExtractionStatus(EXTRACTION_ID)).thenThrow(failure);
+
+    assertSame(failure, assertThrows(
+      ResourceAccessException.class, () -> operation.execute(request)));
+
+    verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
+    verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
+    verify(migrationFileExecutionServiceMock).markExtractionFailed(selectedId, EXTRACTOR_ERROR, failure.getMessage());
+  }
+
+  @Test
+  void givenSelectedExportedFileWhenExecuteThenDoesNotSubmitAgain() {
+    MigrationFileExecution selected = selectedFile(UUID.randomUUID(), MIGRATION_ID, FILE_TYPE,
+      MigrationFileExecutionStatus.EXPORTED, EXTRACTION_ID);
+    when(migrationFileExecutionServiceMock.ensurePending(MIGRATION_ID, FILE_TYPE)).thenReturn(selected);
+
+    operation.execute(request());
+    verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
+  }
+
+  @Test
+  void givenSelectedFailedFileWhenExecuteThenRejectsExecution() {
+    MigrationFileExecution selected = selectedFile(UUID.randomUUID(), MIGRATION_ID, FILE_TYPE,
+      MigrationFileExecutionStatus.FAILED, EXTRACTION_ID);
+    MigrationRequestDto request = request();
+    when(migrationFileExecutionServiceMock.ensurePending(MIGRATION_ID, FILE_TYPE)).thenReturn(selected);
+
+    IllegalStateException failure = assertThrows(
+      IllegalStateException.class, () -> operation.execute(request));
+
+    assertTrue(failure.getMessage().contains("already FAILED"));
+    verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
+  }
+
+  @Test
   void givenResolvedDeltaRequestWhenExecuteThenPassesExactLowerAndExclusiveUpperTimestamps() {
     OffsetDateTime from = LocalDateTime.of(2026, Month.JULY, 2, 12, 30, 45, 123456000)
       .atZone(Constants.ZONEID).toOffsetDateTime();
@@ -173,15 +254,14 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
   }
 
-  @ParameterizedTest
-  @EnumSource(value = OrchestrationMode.class, names = {"FULL", "DELTA"})
-  void givenUnresolvedRequestWhenExecuteThenFailsWithoutSubmittingOrRecalculatingBounds(OrchestrationMode mode) {
-    MigrationRequestDto request = request().orchestrationMode(mode).period(null);
+  @Test
+  void givenRequestWithoutIpaCodesWhenExecuteThenFailsBeforeSubmittingExtraction() {
+    MigrationRequestDto request = request().ipaCodes(null);
     givenFileExecution(MigrationFileExecutionStatus.PENDING, null);
 
     NullPointerException failure = assertThrows(NullPointerException.class, () -> operation.execute(request));
 
-    assertEquals("Resolved extraction period is required", failure.getMessage());
+    assertEquals("IPA codes are required", failure.getMessage());
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(migrationFileExecutionServiceMock).markExporting(eq(FILE_EXECUTION_ID), isA(LocalDateTime.class));
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
@@ -190,20 +270,24 @@ class AbstractMigrationExportOperationTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
-  void givenRejectsOnlyWhenExecuteThenDoesNotLookUpFullOrDeltaWindow(boolean periodPresent) {
-    MigrationRequestDto request = request().orchestrationMode(OrchestrationMode.REJECTS_ONLY);
+  void givenRejectsOnlyWhenExecuteThenPassesLogicalKeyAndOptionalPeriod(boolean periodPresent) {
+    MigrationRequestDto request = request().orchestrationMode(OrchestrationMode.REJECTS_ONLY).logicalKey("key-1");
     if (!periodPresent) {
       request.setPeriod(null);
     }
-    ExtractionRequest expected = new ExtractionRequest(List.of("IPA1"), FILE_TYPE, null, null);
-    givenFileExecution(MigrationFileExecutionStatus.PENDING, null);
+    PeriodDto period = request.getPeriod();
+    ExtractionRequest expected = new ExtractionRequest(List.of("IPA1"), FILE_TYPE, null,
+      new ExtractionFilters(period == null ? null : period.getFromDate(),
+        period == null ? null : period.getToDate(), "key-1"));
+    when(migrationFileExecutionServiceMock.createPending(MIGRATION_ID, FILE_TYPE))
+      .thenReturn(selectedFile(FILE_EXECUTION_ID, MIGRATION_ID, FILE_TYPE, MigrationFileExecutionStatus.PENDING, null));
     when(extractorServiceMock.createExtraction(expected)).thenReturn(new ExtractionAcceptedResponse(EXTRACTION_ID));
     when(extractorServiceMock.getExtractionStatus(EXTRACTION_ID)).thenReturn(
       newExtractionStatusResponse(EXTRACTION_ID, ExtractionStatus.COMPLETED, List.of()));
 
     operation.execute(request);
 
-    verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionServiceMock).createPending(MIGRATION_ID, FILE_TYPE);
     verify(migrationFileExecutionServiceMock).markExporting(eq(FILE_EXECUTION_ID), isA(LocalDateTime.class));
     verify(extractorServiceMock).createExtraction(expected);
     verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
@@ -541,13 +625,18 @@ class AbstractMigrationExportOperationTest {
 
   private void givenFileExecution(MigrationFileExecutionStatus status, String extractionId) {
     when(migrationFileExecutionServiceMock.ensurePending(MIGRATION_ID, FILE_TYPE))
-      .thenReturn(MigrationFileExecution.builder()
-        .id(FILE_EXECUTION_ID)
-        .migrationId(MIGRATION_ID)
-        .fileType(FILE_TYPE)
-        .status(status)
-        .extractionId(extractionId)
-        .build());
+      .thenReturn(selectedFile(FILE_EXECUTION_ID, MIGRATION_ID, FILE_TYPE, status, extractionId));
+  }
+
+  private static MigrationFileExecution selectedFile(UUID id, UUID migrationId, MigrationFileType fileType,
+                                                     MigrationFileExecutionStatus status, String extractionId) {
+    return MigrationFileExecution.builder()
+      .id(id)
+      .migrationId(migrationId)
+      .fileType(fileType)
+      .status(status)
+      .extractionId(extractionId)
+      .build();
   }
 
   private MigrationRequestDto request() {

@@ -261,6 +261,60 @@ class MigrationActionExecutorTest {
     verify(migrationExecutionRepositoryMock).save(execution);
   }
 
+  @ParameterizedTest
+  @EnumSource(value = OrchestrationMode.class, names = {"FULL", "DELTA"})
+  void givenMultipleSuccessfulExecutionsWhenExecuteThenCountsFileTypeOnce(OrchestrationMode mode) {
+    MigrationExecution execution = transferOutcomeExecution();
+    execution.setOrchestrationMode(mode);
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED),
+        transferOutcomeFile(MigrationFileExecutionStatus.WARNING)));
+
+    executor.execute(request, execution);
+
+    assertEquals(MigrationExecutionStatus.WARNING, execution.getStatus());
+    assertEquals(1, execution.getFileTypeCountCompleted());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    verify(migrationExecutionRepositoryMock).save(execution);
+  }
+
+  @Test
+  void givenMixedOutcomesForTypeWhenExecuteFailsThenDoesNotCountTypeAsCompleted() {
+    MigrationExecution execution = transferOutcomeExecution();
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
+    IllegalStateException failure = new IllegalStateException("transfer failed");
+    doThrow(failure).when(migrationFacadeServiceMock).execute(request);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED),
+        transferOutcomeFile(MigrationFileExecutionStatus.FAILED)));
+
+    assertSame(failure, assertThrows(IllegalStateException.class, () -> executor.execute(request, execution)));
+
+    assertEquals(0, execution.getFileTypeCountCompleted());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    verify(migrationExecutionRepositoryMock).save(execution);
+  }
+
+  @Test
+  void givenFailedExecutionForTypeWhenExecuteThenKeepsFailureAndDoesNotCountType() {
+    MigrationExecution execution = transferOutcomeExecution();
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(transferOutcomeFile(MigrationFileExecutionStatus.COMPLETED),
+        transferOutcomeFile(MigrationFileExecutionStatus.FAILED)));
+
+    assertThrows(ConflictException.class, () -> executor.execute(request, execution));
+
+    assertEquals(MigrationExecutionStatus.FAILED, execution.getStatus());
+    assertEquals(0, execution.getFileTypeCountCompleted());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationFileExecutionRepositoryMock, times(2)).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    verify(migrationExecutionRepositoryMock).save(execution);
+  }
+
   @Test
   void givenIncompleteTransferOutcomeWhenExecuteThenNeverMarksMigrationCompleted() {
     MigrationExecution execution = transferOutcomeExecution();

@@ -27,11 +27,19 @@ public abstract class MigrationFileExecutionService {
    */
   public MigrationFileExecution ensurePending(UUID migrationId, MigrationFileType fileType) {
     return migrationFileExecutionRepository.findByMigrationIdAndFileType(migrationId, fileType)
-      .orElseGet(() -> migrationFileExecutionRepository.save(MigrationFileExecution.builder()
-        .migrationId(migrationId)
-        .fileType(fileType)
-        .status(MigrationFileExecutionStatus.PENDING)
-        .build()));
+      .orElseGet(() -> createPending(migrationId, fileType));
+  }
+
+  /**
+   * Creates a new execution even when the migration already has executions of this file type.
+   * The caller is responsible for retaining the association with its source.
+   */
+  public MigrationFileExecution createPending(UUID migrationId, MigrationFileType fileType) {
+    return migrationFileExecutionRepository.save(MigrationFileExecution.builder()
+      .migrationId(migrationId)
+      .fileType(fileType)
+      .status(MigrationFileExecutionStatus.PENDING)
+      .build());
   }
 
   /** Loads the current record and saves only after the supplied validated update succeeds. */

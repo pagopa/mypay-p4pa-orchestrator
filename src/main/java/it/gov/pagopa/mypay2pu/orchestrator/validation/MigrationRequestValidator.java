@@ -174,10 +174,7 @@ public class MigrationRequestValidator {
     }
     if (request.getOrchestrationMode() == OrchestrationMode.REJECTS_ONLY) {
       requirePreviousMigration(request);
-      throw new InvalidValueException(
-        "INVALID_MIGRATION_REQUEST",
-        "orchestrationMode REJECTS_ONLY is unavailable because discard-key data is not yet available"
-      );
+      return;
     }
     if (request.getOrchestrationMode() == OrchestrationMode.DELTA) {
       validateDeltaRequest(request);

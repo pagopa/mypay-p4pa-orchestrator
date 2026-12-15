@@ -1,9 +1,26 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service.operations;
 
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.ArchiveFile;
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionAcceptedResponse;
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionFilters;
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionRequest;
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionStatus;
+import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionStatusResponse;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
+import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
+import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.PeriodDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
+import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionRepository;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportRejectionOnlyOperation;
@@ -19,23 +36,61 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.paymentsreporting.PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.treasurycsvcomplete.TreasuryCsvCompleteMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.RejectLogicalKeyCollection;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.Month;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 class AbstractMigrationExportRejectOnlyOperationTest {
+  private static final UUID MIGRATION_ID = UUID.randomUUID();
+  private static final UUID PARENT_ID = UUID.randomUUID();
+  private static final MigrationFileType TYPE = MigrationFileType.DEBT_POSITIONS;
+  private static final OffsetDateTime FROM = OffsetDateTime.of(2026, Month.JANUARY.getValue(), 1, 0, 0, 0, 0, ZoneOffset.UTC);
+  private static final OffsetDateTime TO = FROM.plusDays(2);
+
+  @Mock private ExtractorService extractorServiceMock;
+  @Mock private MigrationFileExecutionExportService exportServiceMock;
+  @Mock private MigrationExecutionRepository executionRepositoryMock;
+  @Mock private MigrationDiscardDetailService detailServiceMock;
+  @Mock private MigrationDiscardFileService fileServiceMock;
+
   @TempDir
   Path temporaryDirectory;
   private final CsvService csv = new CsvService(';', '"');
+
+  @AfterEach
+  void verifyMocks() {
+    verifyNoMoreInteractions(extractorServiceMock, exportServiceMock, executionRepositoryMock,
+      detailServiceMock, fileServiceMock);
+  }
 
   @ParameterizedTest
   @MethodSource("mappings")
@@ -80,15 +135,176 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     assertEquals("REJECTS_ONLY_NOT_SUPPORTED", failure.getCode());
   }
 
-  @ParameterizedTest
-  @EnumSource(OrchestrationMode.class)
-  void givenAnyModeWhenExecuteThenFailsBeforeStartingExport(OrchestrationMode mode) {
-    var operation = operation(MigrationFileType.ORGANIZATIONS);
-    var request = new MigrationRequestDto().orchestrationMode(mode);
+  @Test
+  void givenMigrationWithoutParentWhenExecuteThenQueriesSourceFilesWithoutParentGuard() {
+    when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(MigrationExecution.builder().build()));
+    when(detailServiceMock.findSourceExecutions(null, TYPE)).thenReturn(List.of());
+    var operation = lifecycleOperation(TYPE);
+    var request = request();
 
-    var failure = assertThrows(InvalidValueException.class, () -> operation.execute(request));
+    operation.execute(request);
+
+    verify(executionRepositoryMock).findById(MIGRATION_ID);
+    verify(detailServiceMock).findSourceExecutions(null, TYPE);
+  }
+
+  @Test
+  void givenRequestWithoutMigrationIdWhenExecuteThenRejectsBeforeRepositoryLookup() {
+    var operation = lifecycleOperation(TYPE);
+    var request = request().migrationId(null);
+
+    NullPointerException failure = assertThrows(NullPointerException.class, () -> operation.execute(request));
+
+    assertEquals("Migration ID is required for REJECTS_ONLY export", failure.getMessage());
+  }
+
+  @Test
+  void givenTwoDiscardFilesWhenExecuteThenExportsEachWithItsOwnIpaAndKeys() throws IOException {
+    MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
+    MigrationFileExecutionDetail first = detail("IPA1");
+    MigrationFileExecutionDetail second = detail("IPA2");
+    Path firstCsv = Files.writeString(temporaryDirectory.resolve("first.csv"), "Ipa Code;iuv\nIPA1;A\nIPA1;A\nIPA1;B\n");
+    Path secondCsv = Files.writeString(temporaryDirectory.resolve("second.csv"), "Ipa Code;iuv\nIPA2;C\n");
+    UUID firstId = UUID.randomUUID();
+    UUID secondId = UUID.randomUUID();
+    MigrationRequestDto request = request().period(new PeriodDto(FROM, TO)).ipaCodes(List.of("ORIGINAL"));
+    when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
+      MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
+    when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
+    when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(first, second));
+    when(fileServiceMock.retrieveFile(source, first)).thenReturn(firstCsv);
+    when(fileServiceMock.retrieveFile(source, second)).thenReturn(secondCsv);
+    when(exportServiceMock.createPending(MIGRATION_ID, TYPE)).thenReturn(pending(firstId), pending(secondId));
+    ExtractionRequest firstRequest = new ExtractionRequest(List.of("IPA1"), TYPE, null,
+      new ExtractionFilters(FROM, TO, "A,B"));
+    ExtractionRequest secondRequest = new ExtractionRequest(List.of("IPA2"), TYPE, null,
+      new ExtractionFilters(FROM, TO, "C"));
+    when(extractorServiceMock.createExtraction(firstRequest)).thenReturn(new ExtractionAcceptedResponse("job1"));
+    when(extractorServiceMock.createExtraction(secondRequest)).thenReturn(new ExtractionAcceptedResponse("job2"));
+    when(extractorServiceMock.getExtractionStatus("job1")).thenReturn(completed("job1"));
+    when(extractorServiceMock.getExtractionStatus("job2")).thenReturn(completed("job2"));
+
+    lifecycleOperation(TYPE).execute(request);
+
+    assertEquals(List.of("ORIGINAL"), request.getIpaCodes());
+    assertNull(request.getLogicalKey());
+    verify(executionRepositoryMock).findById(MIGRATION_ID);
+    verify(detailServiceMock).findSourceExecutions(PARENT_ID, TYPE);
+    verify(detailServiceMock).findDiscardDetails(source);
+    verify(fileServiceMock).retrieveFile(source, first);
+    verify(fileServiceMock).retrieveFile(source, second);
+    verify(exportServiceMock, times(2)).createPending(MIGRATION_ID, TYPE);
+    verify(exportServiceMock).markExporting(eq(firstId), isA(LocalDateTime.class));
+    verify(exportServiceMock).markExporting(eq(secondId), isA(LocalDateTime.class));
+    verify(extractorServiceMock).createExtraction(firstRequest);
+    verify(extractorServiceMock).createExtraction(secondRequest);
+    verify(exportServiceMock).recordExtractionAccepted(firstId, "job1");
+    verify(exportServiceMock).recordExtractionAccepted(secondId, "job2");
+    verify(extractorServiceMock).getExtractionStatus("job1");
+    verify(extractorServiceMock).getExtractionStatus("job2");
+    verify(exportServiceMock).markExported(firstId, List.of(), TO.toLocalDateTime());
+    verify(exportServiceMock).markExported(secondId, List.of(), TO.toLocalDateTime());
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidDiscards")
+  void givenInvalidDiscardWhenExecuteThenFailsWithoutCreatingExecution(
+    String ipaCode, String content, String expectedCode) throws IOException {
+    MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
+    MigrationFileExecutionDetail detail = detail(ipaCode);
+    Path file = writeCsv(content);
+    when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
+      MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
+    when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
+    when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
+    when(fileServiceMock.retrieveFile(source, detail)).thenReturn(file);
+    var operation = lifecycleOperation(TYPE);
+    var request = request();
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class, () -> operation.execute(request));
+
+    assertEquals(expectedCode, failure.getCode());
+    verify(executionRepositoryMock).findById(MIGRATION_ID);
+    verify(detailServiceMock).findSourceExecutions(PARENT_ID, TYPE);
+    verify(detailServiceMock).findDiscardDetails(source);
+    verify(fileServiceMock).retrieveFile(source, detail);
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = MigrationFileType.class,
+    names = {"DEBT_POSITIONS", "PAYMENTS_REPORTING_MYPAY", "PAYMENTS_REPORTING_MYPIVOT"})
+  void givenNoSourceFilesWhenExecuteThenDoesNotCreateAnExecution(MigrationFileType type) {
+    when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
+      MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
+    when(detailServiceMock.findSourceExecutions(PARENT_ID, type)).thenReturn(List.of());
+
+    lifecycleOperation(type).execute(request());
+
+    verify(executionRepositoryMock).findById(MIGRATION_ID);
+    verify(detailServiceMock).findSourceExecutions(PARENT_ID, type);
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = MigrationFileType.class, names = {"PAYMENTS_REPORTING_MYPAY", "PAYMENTS_REPORTING_MYPIVOT"})
+  void givenReportingDiscardWhenExecuteThenRemainsUnsupported(MigrationFileType type) {
+    MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
+    MigrationFileExecutionDetail detail = detail("IPA1");
+    Path file = temporaryDirectory.resolve("reject.csv");
+    when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
+      MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
+    when(detailServiceMock.findSourceExecutions(PARENT_ID, type)).thenReturn(List.of(source));
+    when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
+    when(fileServiceMock.retrieveFile(source, detail)).thenReturn(file);
+    var operation = lifecycleOperation(type);
+    var request = request();
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class, () -> operation.execute(request));
 
     assertEquals("REJECTS_ONLY_NOT_SUPPORTED", failure.getCode());
+    verify(executionRepositoryMock).findById(MIGRATION_ID);
+    verify(detailServiceMock).findSourceExecutions(PARENT_ID, type);
+    verify(detailServiceMock).findDiscardDetails(source);
+    verify(fileServiceMock).retrieveFile(source, detail);
+  }
+
+  private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type) {
+    var polling = new ExtractionPollingProperties(Duration.ofSeconds(10), Duration.ofMinutes(30),
+      new ExtractionPollingProperties.Timeouts(
+        new ExtractionPollingProperties.Defaults(Duration.ofMinutes(30), Duration.ofHours(1)), null));
+    return switch (type) {
+      case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(extractorServiceMock,
+        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileServiceMock, csv);
+      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileServiceMock);
+      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileServiceMock);
+      default -> throw new IllegalArgumentException("Unexpected file type: " + type);
+    };
+  }
+
+  private MigrationRequestDto request() {
+    return new MigrationRequestDto().migrationId(MIGRATION_ID).orchestrationMode(OrchestrationMode.REJECTS_ONLY);
+  }
+
+  private static MigrationFileExecutionDetail detail(String ipaCode) {
+    return MigrationFileExecutionDetail.builder().id(UUID.randomUUID()).ipaCode(ipaCode).build();
+  }
+
+  private static MigrationFileExecution pending(UUID id) {
+    return MigrationFileExecution.builder().id(id).migrationId(MIGRATION_ID).fileType(TYPE)
+      .status(MigrationFileExecutionStatus.PENDING).build();
+  }
+
+  private static ExtractionStatusResponse completed(String id) {
+    return new ExtractionStatusResponse().extractionId(id).status(ExtractionStatus.COMPLETED)
+      .updatedAt(TO).archiveFiles(List.<ArchiveFile>of());
+  }
+
+  private static Stream<Arguments> invalidDiscards() {
+    return Stream.of(
+      Arguments.of("IPA1", "Ipa Code;iuv\n", "INVALID_REJECT_LOGICAL_KEY"),
+      Arguments.of(" ", "Ipa Code;iuv\nIPA1;A\n", "INVALID_REJECT_IPA")
+    );
   }
 
   private Path writeCsv(String content) throws IOException {
@@ -97,19 +313,19 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private AbstractMigrationExportRejectOnlyOperation operation(MigrationFileType type) {
     return switch (type) {
-      case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case DEBT_POSITIONS_PAID -> new DebtPositionsPaidMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case DEBT_POSITIONS_TYPE -> new DebtPositionsTypeMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case DEBT_POSITIONS_TYPE_ORG -> new DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case DEBT_POSITIONS_TYPE_ORG_OPERATORS -> new DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case ORGANIZATIONS -> new OrganizationsMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case ORG_SIL_SERVICES -> new OrgSilServicesMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case PAYMENT_NOTIFICATION -> new PaymentNotificationMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case ASSESSMENTS -> new AssessmentsMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case ASSESSMENTS_REGISTRY -> new AssessmentsRegistryMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case TREASURY_CSV_COMPLETE -> new TreasuryCsvCompleteMigrationExportRejectionOnlyOperation(null, null, null, csv);
-      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(null, null, null);
-      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(null, null, null);
+      case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_PAID -> new DebtPositionsPaidMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE -> new DebtPositionsTypeMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE_ORG -> new DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE_ORG_OPERATORS -> new DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case ORGANIZATIONS -> new OrganizationsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case ORG_SIL_SERVICES -> new OrgSilServicesMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case PAYMENT_NOTIFICATION -> new PaymentNotificationMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case ASSESSMENTS -> new AssessmentsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case ASSESSMENTS_REGISTRY -> new AssessmentsRegistryMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case TREASURY_CSV_COMPLETE -> new TreasuryCsvCompleteMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(null, null, null, null, null, null);
+      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(null, null, null, null, null, null);
     };
   }
 
