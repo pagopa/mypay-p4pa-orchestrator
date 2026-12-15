@@ -14,6 +14,9 @@ import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +35,10 @@ import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExe
 /** Applies correlated PU snapshots in short transactions, without remote calls. */
 @Service
 public class MigrationFileExecutionTransferOutcomeService extends MigrationFileExecutionService {
+
+  private static final String DISCARD_ARCHIVE_PREFIX = "ERROR-";
+  private static final String DISCARD_ARCHIVE_SUFFIX = ".zip";
+  private static final String INVALID_DISCARD_FILE = "TRANSFER_OUTCOME_INVALID_DISCARD_FILE";
 
   private final MigrationFileExecutionRepository fileRepository;
   private final MigrationFileExecutionDetailRepository detailRepository;
@@ -108,6 +115,112 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     file.setUploadErrorCode(errorCode);
     file.setUploadErrorMsg(message);
     return fileRepository.save(file);
+  }
+
+  @Transactional
+  public void recordDiscardFileNames(
+    UUID migrationFileExecutionId,
+    MigrationFileType fileType,
+    List<Path> discardFiles
+  ) {
+    if (discardFiles.isEmpty()) {
+      return;
+    }
+
+    List<MigrationFileExecutionDetail> details =
+      detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId);
+    Map<String, MigrationFileExecutionDetail> detailsByFileName = indexDetailsByFileName(details, fileType);
+    Map<UUID, String> discardFileNamesByDetailId = matchDiscardFiles(discardFiles, detailsByFileName);
+    persistDiscardFileNames(details, discardFileNamesByDetailId);
+  }
+
+  private Map<String, MigrationFileExecutionDetail> indexDetailsByFileName(
+    List<MigrationFileExecutionDetail> details,
+    MigrationFileType fileType
+  ) {
+    Map<String, MigrationFileExecutionDetail> detailsByFileName = new HashMap<>();
+    for (MigrationFileExecutionDetail detail : details) {
+      String fileName = detail.getFileName();
+      addFileNameMapping(detailsByFileName, removeFileExtension(fileName), detail);
+
+      String normalizedFileName = normalizeDetailFileName(fileName, fileType);
+      if (!normalizedFileName.equals(fileName)) {
+        addFileNameMapping(detailsByFileName, removeFileExtension(normalizedFileName), detail);
+      }
+    }
+    return detailsByFileName;
+  }
+
+  private Map<UUID, String> matchDiscardFiles(
+    List<Path> discardFiles,
+    Map<String, MigrationFileExecutionDetail> detailsByFileName
+  ) {
+    Map<UUID, String> discardFileNamesByDetailId = new HashMap<>();
+    for (Path discardFile : discardFiles) {
+      String discardFileName = discardFile.getFileName().toString();
+      if (!discardFileName.startsWith(DISCARD_ARCHIVE_PREFIX)) {
+        continue;
+      }
+
+      String originalFileName = removeFileExtension(extractOriginalFileName(discardFileName));
+      MigrationFileExecutionDetail detail = detailsByFileName.get(originalFileName);
+      if (detail == null) {
+        throw new InvalidValueException(INVALID_DISCARD_FILE,
+          "Discard archive does not match an exported file: " + discardFileName);
+      }
+      String previousDiscardFileName = discardFileNamesByDetailId.putIfAbsent(detail.getId(), discardFileName);
+      if (previousDiscardFileName != null) {
+        throw new InvalidValueException(INVALID_DISCARD_FILE,
+          "Multiple discard archives match exported file " + detail.getFileName());
+      }
+    }
+    return discardFileNamesByDetailId;
+  }
+
+  private String extractOriginalFileName(String discardFileName) {
+    int originalFileNameEnd = discardFileName.length() - DISCARD_ARCHIVE_SUFFIX.length();
+    if (!discardFileName.endsWith(DISCARD_ARCHIVE_SUFFIX)
+      || originalFileNameEnd <= DISCARD_ARCHIVE_PREFIX.length()) {
+      throw new InvalidValueException(INVALID_DISCARD_FILE,
+        "Invalid discard archive name: " + discardFileName);
+    }
+    return discardFileName.substring(DISCARD_ARCHIVE_PREFIX.length(), originalFileNameEnd);
+  }
+
+  private String removeFileExtension(String fileName) {
+    int extensionSeparator = fileName.lastIndexOf('.');
+    return extensionSeparator < 0 ? fileName : fileName.substring(0, extensionSeparator);
+  }
+
+  private void persistDiscardFileNames(
+    List<MigrationFileExecutionDetail> details,
+    Map<UUID, String> discardFileNamesByDetailId
+  ) {
+    if (discardFileNamesByDetailId.isEmpty()) {
+      return;
+    }
+
+    List<MigrationFileExecutionDetail> matchedDetails = new ArrayList<>();
+    for (MigrationFileExecutionDetail detail : details) {
+      String discardFileName = discardFileNamesByDetailId.get(detail.getId());
+      if (discardFileName != null) {
+        detail.setDiscardFileName(discardFileName);
+        matchedDetails.add(detail);
+      }
+    }
+    detailRepository.saveAll(matchedDetails);
+  }
+
+  private void addFileNameMapping(
+    Map<String, MigrationFileExecutionDetail> fileName2Detail,
+    String fileName,
+    MigrationFileExecutionDetail detail
+  ) {
+    MigrationFileExecutionDetail previous = fileName2Detail.putIfAbsent(fileName, detail);
+    if (previous != null && !previous.getId().equals(detail.getId())) {
+      throw new InvalidValueException(INVALID_DISCARD_FILE,
+        "Discard filename is ambiguous: " + fileName);
+    }
   }
 
   private Map<Long, MigrationFileExecutionDetail> correlateDetails(

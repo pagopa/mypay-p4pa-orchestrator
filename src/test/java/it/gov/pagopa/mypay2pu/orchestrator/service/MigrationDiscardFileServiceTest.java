@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -84,6 +85,7 @@ class MigrationDiscardFileServiceTest {
     assertEquals(discard, service.retrieveFile(sourceExecution, detail(Path.of("nested", "errors.csv").toString())));
     assertTrue(Files.isDirectory(discardDirectory()));
     assertTmpDirectoryIsEmpty();
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
   }
 
   @Test

@@ -16,6 +16,7 @@ import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
@@ -67,6 +68,69 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   @AfterEach
   void verifyMocks() {
     verifyNoMoreInteractions(fileRepositoryMock, detailRepositoryMock);
+  }
+
+  @Test
+  void givenErrorArchiveWhenRecordDiscardFileNamesThenPersistsMatchingFilename() {
+    MigrationFileExecutionDetail original = exportedDetail();
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
+    Path discardFile = Path.of("discards", "ERROR-" + FILE_NAME + ".zip");
+
+    service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS, List.of(discardFile));
+
+    assertEquals(discardFile.getFileName().toString(), original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock).saveAll(List.of(original));
+  }
+
+  @Test
+  void givenDebtPositionMigrationFilenameWhenRecordDiscardFileNamesThenMatchesOriginalFilename() {
+    MigrationFileExecutionDetail original = exportedDetail(PLAIN_NAME);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
+    Path discardFile = Path.of("discards", "ERROR-" + MIGRATION_NAME + ".zip");
+
+    service.recordDiscardFileNames(FILE_ID, MigrationFileType.DEBT_POSITIONS, List.of(discardFile));
+
+    assertEquals(discardFile.getFileName().toString(), original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock).saveAll(List.of(original));
+  }
+
+  @Test
+  void givenExtensionlessDebtPositionArchiveWhenRecordDiscardFileNamesThenMatchesCsvFilename() {
+    MigrationFileExecutionDetail original = exportedDetail(PLAIN_NAME);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
+    String migrationNameWithoutExtension = MIGRATION_NAME.substring(0, MIGRATION_NAME.lastIndexOf('.'));
+    Path discardFile = Path.of("discards", "ERROR-" + migrationNameWithoutExtension + ".zip");
+
+    service.recordDiscardFileNames(FILE_ID, MigrationFileType.DEBT_POSITIONS, List.of(discardFile));
+
+    assertEquals(discardFile.getFileName().toString(), original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock).saveAll(List.of(original));
+  }
+
+  @Test
+  void givenUnmatchedErrorArchiveWhenRecordDiscardFileNamesThenFailsWithoutSaving() {
+    MigrationFileExecutionDetail original = exportedDetail();
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
+    Path discardFile = Path.of("discards", "ERROR-unexpected.csv.zip");
+    List<Path> discardFiles = List.of(discardFile);
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS, discardFiles));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_DISCARD_FILE", failure.getCode());
+    assertNull(original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @Test
+  void givenNoDiscardFilesWhenRecordDiscardFileNamesThenSkipsPersistence() {
+    List<Path> discardFiles = List.of();
+
+    assertDoesNotThrow(
+      () -> service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS, discardFiles));
   }
 
   @ParameterizedTest
