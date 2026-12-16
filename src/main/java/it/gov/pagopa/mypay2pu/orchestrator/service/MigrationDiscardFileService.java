@@ -8,6 +8,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,15 +19,10 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
-import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
-import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -35,15 +31,18 @@ public class MigrationDiscardFileService {
 
   private final PuMigrationService puMigrationService;
   private final ZipFileService zipFileService;
+  private final FileService fileService;
   private final Path tmpFolder;
   private final Path extractorOutputPath;
 
   public MigrationDiscardFileService(PuMigrationService puMigrationService,
                                      ZipFileService zipFileService,
+                                     FileService fileService,
                                      FoldersProperties foldersProperties,
                                      MigrationTransferProperties transferProperties) {
     this.puMigrationService = puMigrationService;
     this.zipFileService = zipFileService;
+    this.fileService = fileService;
     this.tmpFolder = Path.of(foldersProperties.tmp()).toAbsolutePath().normalize();
     try {
       Files.createDirectories(tmpFolder);
@@ -104,63 +103,12 @@ public class MigrationDiscardFileService {
     try {
       List<Path> extractedFiles = zipFileService.unzip(discardZipFile, workingDirectory);
       if (extractedFiles.isEmpty()) {
-        deleteTemporaryDirectory(workingDirectory);
+        fileService.deleteTemporaryDirectory(workingDirectory);
       }
       return extractedFiles;
     } catch (RuntimeException failure) {
-      deleteTemporaryDirectory(workingDirectory);
+      fileService.deleteTemporaryDirectory(workingDirectory);
       throw failure;
-    }
-  }
-
-  public void deletion(List<Path> pathsToDelete) {
-    if (ObjectUtils.isEmpty(pathsToDelete)) {
-      return;
-    }
-
-    Set<Path> temporaryDirectories = new HashSet<>();
-    for (Path pathToDelete : pathsToDelete) {
-      Path temporaryDirectory = resolveTemporaryDirectory(pathToDelete);
-      if (temporaryDirectory == null) {
-        deleteFile(pathToDelete);
-      } else {
-        temporaryDirectories.add(temporaryDirectory);
-      }
-    }
-    temporaryDirectories.forEach(this::deleteTemporaryDirectory);
-  }
-
-  private Path resolveTemporaryDirectory(Path file) {
-    Path normalizedFile = file.toAbsolutePath().normalize();
-    if (!normalizedFile.startsWith(tmpFolder) || normalizedFile.equals(tmpFolder)) {
-      return null;
-    }
-    Path directory = normalizedFile;
-    while (directory.getParent() != null && !directory.getParent().equals(tmpFolder)) {
-      directory = directory.getParent();
-    }
-    if (directory.getParent() == null || !directory.getParent().equals(tmpFolder)
-      || !directory.getFileName().toString().contains("-extracted-")) {
-      return null;
-    }
-    return directory;
-  }
-
-  private void deleteTemporaryDirectory(Path directory) {
-    try (Stream<Path> paths = Files.walk(directory)) {
-      for (Path path : paths.sorted(Comparator.comparingInt(Path::getNameCount).reversed()).toList()) {
-        deleteFile(path);
-      }
-    } catch (IOException failure) {
-      log.warn("Error occurred while cleaning temporary directory: {} {}", directory, failure.getMessage());
-    }
-  }
-
-  private void deleteFile(Path path) {
-    try {
-      Files.deleteIfExists(path);
-    } catch (IOException failure) {
-      log.warn("Error occurred while deleting file: {} {}", path, failure.getMessage());
     }
   }
 

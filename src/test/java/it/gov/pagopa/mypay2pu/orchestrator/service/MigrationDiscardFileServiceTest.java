@@ -8,6 +8,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -56,14 +57,16 @@ class MigrationDiscardFileServiceTest {
   private Path tmpFolder;
   private Path extractorOutputPath;
   private MigrationDiscardFileService service;
+  private FileService fileService;
   private MigrationFileExecution sourceExecution;
 
   @BeforeEach
   void setUp() throws IOException {
     tmpFolder = testDirectory.resolve("tmp");
     extractorOutputPath = Files.createDirectory(testDirectory.resolve("extractor-output"));
+    fileService = new FileService(new FoldersProperties(tmpFolder.toString()));
     service = new MigrationDiscardFileService(puMigrationServiceMock, new ZipFileService(10, 4096, 100),
-      new FoldersProperties(tmpFolder.toString()),
+      fileService, new FoldersProperties(tmpFolder.toString()),
       new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())));
     sourceExecution = file(42L);
   }
@@ -102,7 +105,7 @@ class MigrationDiscardFileServiceTest {
     Path csv = files.getFirst();
 
     assertEquals(CONTENT, Files.readString(csv));
-    service.deletion(files);
+    fileService.deletion(files);
     assertTrue(Files.exists(discard));
     assertFalse(Files.exists(csv));
     assertTemporaryDirectoryIsEmpty();
@@ -229,7 +232,7 @@ class MigrationDiscardFileServiceTest {
     assertTrue(tmpFolder.relativize(csv).getName(0).toString().startsWith("IPA1-extracted-"));
     assertFalse(Files.exists(discard.getParent().resolve(tmpFolder.getFileName())));
     assertEquals(CONTENT, Files.readString(csv));
-    service.deletion(files);
+    fileService.deletion(files);
     assertTrue(Files.exists(discard));
     assertFalse(Files.exists(csv));
     assertTemporaryDirectoryIsEmpty();
@@ -251,9 +254,9 @@ class MigrationDiscardFileServiceTest {
     assertTrue(tmpFolder.relativize(second).getName(0).toString().startsWith("IPA1-extracted-"));
     assertEquals("first", Files.readString(first));
     assertEquals("second", Files.readString(second));
-    service.deletion(firstFiles);
+    fileService.deletion(firstFiles);
     assertEquals("second", Files.readString(second));
-    service.deletion(secondFiles);
+    fileService.deletion(secondFiles);
     assertTemporaryDirectoryIsEmpty();
   }
 
@@ -270,8 +273,8 @@ class MigrationDiscardFileServiceTest {
 
     assertTrue(tmpFolder.relativize(firstFiles.getFirst()).getName(0).toString().startsWith("IPA1-extracted-"));
     assertTrue(tmpFolder.relativize(secondFiles.getFirst()).getName(0).toString().startsWith("IPA2-extracted-"));
-    service.deletion(firstFiles);
-    service.deletion(secondFiles);
+    fileService.deletion(firstFiles);
+    fileService.deletion(secondFiles);
   }
 
   @Test
@@ -284,9 +287,9 @@ class MigrationDiscardFileServiceTest {
     List<Path> secondFiles = service.retrieveFile(sourceExecution, discardDetail);
 
     assertNotEquals(firstFiles.getFirst(), secondFiles.getFirst());
-    service.deletion(firstFiles);
+    fileService.deletion(firstFiles);
     assertEquals(CONTENT, Files.readString(secondFiles.getFirst()));
-    service.deletion(secondFiles);
+    fileService.deletion(secondFiles);
     assertTemporaryDirectoryIsEmpty();
   }
 
@@ -301,7 +304,7 @@ class MigrationDiscardFileServiceTest {
     assertEquals(2, files.size());
     assertEquals("first", Files.readString(files.getFirst()));
     assertEquals("second", Files.readString(files.getLast()));
-    service.deletion(files);
+    fileService.deletion(files);
     assertTrue(Files.exists(discard));
     assertTemporaryDirectoryIsEmpty();
   }
@@ -356,7 +359,7 @@ class MigrationDiscardFileServiceTest {
     Path missing = testDirectory.resolve("missing.csv");
     Path file = Files.writeString(testDirectory.resolve("temporary.csv"), CONTENT);
 
-    service.deletion(List.of(missing, file));
+    fileService.deletion(List.of(missing, file));
 
     assertFalse(Files.exists(file));
   }
