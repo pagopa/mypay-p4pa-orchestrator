@@ -18,11 +18,11 @@ import java.nio.file.Path;
 public class PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation extends AbstractMigrationExportRejectOnlyOperation {
 
   public PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(ExtractorService extractorService,
-                                                          MigrationFileExecutionExportService migrationFileExecutionExportService,
-                                                          ExtractionPollingProperties pollingProperties,
-                                               MigrationExecutionRepository executionRepository,
-                                               MigrationDiscardDetailService discardDetailService,
-                                               MigrationDiscardFileService discardFileService) {
+                                                                       MigrationFileExecutionExportService migrationFileExecutionExportService,
+                                                                       ExtractionPollingProperties pollingProperties,
+                                                                       MigrationExecutionRepository executionRepository,
+                                                                       MigrationDiscardDetailService discardDetailService,
+                                                                       MigrationDiscardFileService discardFileService) {
     super(MigrationFileType.PAYMENTS_REPORTING_MYPIVOT, extractorService, migrationFileExecutionExportService, pollingProperties,
       executionRepository, discardDetailService, discardFileService);
   }

@@ -9,6 +9,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.FileUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -75,14 +76,15 @@ public class MigrationDiscardFileService {
     }
   }
 
-  /** Resolves a local discard CSV for its source detail. */
-  public Path retrieveFile(MigrationFileExecution migrationFileExecution, MigrationFileExecutionDetail detail) {
+  /** Extracts the discard archive into a dedicated temporary directory and returns the extracted files. */
+  public List<Path> retrieveFile(MigrationFileExecution migrationFileExecution, MigrationFileExecutionDetail detail) {
     log.debug("Retrieving discard migrationFileExecution for detail {}", detail.getId());
     try {
       Path discardDirectory = resolveDiscardDirectory(migrationFileExecution.getExtractionId());
-      Path discardFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
-      validateDiscardFile(detail, discardDirectory, discardFile);
-      return discardFile;
+      Path discardZipFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
+      validateDiscardFile(detail, discardDirectory, discardZipFile);
+      Path workingDirectory = Files.createTempDirectory(tmpFolder, detail.getIpaCode().concat("-extracted-"));
+      return extractDiscardFiles(discardZipFile, workingDirectory);
     } catch (InvalidPathException failure) {
       throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
         "Invalid discard path for detail " + detail.getId());
@@ -92,6 +94,20 @@ public class MigrationDiscardFileService {
     } catch (IOException failure) {
       throw new InvalidFileException("Cannot resolve discard migrationFileExecution for detail " + detail.getId(), failure);
     }
+  }
+
+  private List<Path> extractDiscardFiles(Path discardZipFile, Path workingDirectory) {
+    try {
+      List<Path> extractedFiles = zipFileService.unzip(discardZipFile, workingDirectory);
+      if (extractedFiles.isEmpty()) {
+        FileUtils.deletePath(workingDirectory);
+      }
+      return extractedFiles;
+    } catch (RuntimeException failure) {
+      FileUtils.deletePath(workingDirectory);
+      throw failure;
+    }
+
   }
 
   private Path resolveDiscardDirectory(String extractionId) {
