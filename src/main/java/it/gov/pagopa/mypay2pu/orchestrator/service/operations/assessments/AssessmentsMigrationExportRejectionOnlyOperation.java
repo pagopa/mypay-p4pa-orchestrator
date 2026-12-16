@@ -9,6 +9,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.SingleRejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
