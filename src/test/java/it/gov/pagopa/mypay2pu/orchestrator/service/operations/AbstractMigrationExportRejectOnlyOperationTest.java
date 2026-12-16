@@ -290,8 +290,10 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       zip.write(("Ipa Code;iuv\n" + (valid ? "IPA1;A\n" : "")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
       zip.closeEntry();
     }
-    var fileService = new MigrationDiscardFileService(null, new ZipFileService(10, 4096, 100),
-      null, new FoldersProperties(tmp.toString()),
+    var foldersProperties = new FoldersProperties(tmp.toString());
+    var fileService = new FileService(foldersProperties);
+    var discardFileService = new MigrationDiscardFileService(null, new ZipFileService(10, 4096, 100),
+      fileService, foldersProperties,
       new MigrationTransferProperties(new MigrationTransferProperties.Storage(output.toString())));
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID())
       .extractionId("extraction").build();
@@ -301,7 +303,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
     when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
-    var operation = lifecycleOperation(TYPE, fileService);
+    var operation = lifecycleOperation(TYPE, discardFileService, fileService);
     if (valid) {
       UUID id = UUID.randomUUID();
       when(exportServiceMock.createPending(MIGRATION_ID, TYPE)).thenReturn(pending(id));
@@ -333,21 +335,22 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   }
 
   private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type) {
-    return lifecycleOperation(type, migrationDiscardFileServiceMock);
+    return lifecycleOperation(type, migrationDiscardFileServiceMock, fileServiceMock);
   }
 
   private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type,
-                                                                        MigrationDiscardFileService migrationDiscardFileService) {
+                                                                        MigrationDiscardFileService migrationDiscardFileService,
+                                                                        FileService fileService) {
     var polling = new ExtractionPollingProperties(Duration.ofSeconds(10), Duration.ofMinutes(30),
       new ExtractionPollingProperties.Timeouts(
         new ExtractionPollingProperties.Defaults(Duration.ofMinutes(30), Duration.ofHours(1)), null));
     return switch (type) {
       case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(extractorServiceMock,
-        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileServiceMock, csv);
+        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileService, csv);
       case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(
-        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileServiceMock);
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileService);
       case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(
-        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileServiceMock);
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileService);
       default -> throw new IllegalArgumentException("Unexpected file type: " + type);
     };
   }
