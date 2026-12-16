@@ -289,7 +289,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     Path discards = Files.createDirectories(output.resolve("extraction").resolve("discards"));
     Path zipPath = discards.resolve("discard.zip");
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipPath))) {
-      zip.putNextEntry(new ZipEntry("nested/discard.csv"));
+      zip.putNextEntry(new ZipEntry("discard.csv"));
       zip.write(("Ipa Code;iuv\n" + (valid ? "IPA1;A\n" : "")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
       zip.closeEntry();
     }

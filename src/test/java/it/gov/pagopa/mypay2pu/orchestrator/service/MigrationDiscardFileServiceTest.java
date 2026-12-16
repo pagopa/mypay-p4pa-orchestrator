@@ -89,7 +89,7 @@ class MigrationDiscardFileServiceTest {
 
   @Test
   void givenPuArchiveContainingDiscardZipWhenDownloadedAndRetrievedThenOnlyDiscardZipPersists() throws IOException {
-    byte[] innerZip = archive("nested/errors.csv", CONTENT).getInputStream().readAllBytes();
+    byte[] innerZip = archive("errors.csv", CONTENT).getInputStream().readAllBytes();
     ByteArrayOutputStream output = new ByteArrayOutputStream();
     try (ZipOutputStream zip = new ZipOutputStream(output)) {
       zip.putNextEntry(new ZipEntry("discard.zip"));
