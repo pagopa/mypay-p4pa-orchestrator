@@ -105,7 +105,7 @@ class MigrationDiscardFileServiceTest {
     service.deletion(files);
     assertTrue(Files.exists(discard));
     assertFalse(Files.exists(csv));
-    assertWorkingDirectoryContainsNoFiles();
+    assertTemporaryDirectoryIsEmpty();
   }
 
   @Test
@@ -232,7 +232,7 @@ class MigrationDiscardFileServiceTest {
     service.deletion(files);
     assertTrue(Files.exists(discard));
     assertFalse(Files.exists(csv));
-    assertWorkingDirectoryContainsNoFiles();
+    assertTemporaryDirectoryIsEmpty();
   }
 
   @Test
@@ -254,7 +254,7 @@ class MigrationDiscardFileServiceTest {
     service.deletion(firstFiles);
     assertEquals("second", Files.readString(second));
     service.deletion(secondFiles);
-    assertWorkingDirectoryContainsNoFiles();
+    assertTemporaryDirectoryIsEmpty();
   }
 
   @Test
@@ -287,7 +287,7 @@ class MigrationDiscardFileServiceTest {
     service.deletion(firstFiles);
     assertEquals(CONTENT, Files.readString(secondFiles.getFirst()));
     service.deletion(secondFiles);
-    assertWorkingDirectoryContainsNoFiles();
+    assertTemporaryDirectoryIsEmpty();
   }
 
   @Test
@@ -303,7 +303,7 @@ class MigrationDiscardFileServiceTest {
     assertEquals("second", Files.readString(files.getLast()));
     service.deletion(files);
     assertTrue(Files.exists(discard));
-    assertWorkingDirectoryContainsNoFiles();
+    assertTemporaryDirectoryIsEmpty();
   }
 
   @Test
@@ -314,7 +314,7 @@ class MigrationDiscardFileServiceTest {
 
     assertEquals(List.of(), service.retrieveFile(sourceExecution, detail("discard.zip")));
     assertTrue(Files.exists(discard));
-    assertWorkingDirectoryContainsNoFiles();
+    assertTemporaryDirectoryIsEmpty();
   }
 
   @Test
@@ -327,6 +327,7 @@ class MigrationDiscardFileServiceTest {
     assertThrows(InvalidFileException.class, () -> service.retrieveFile(sourceExecution, discardDetail));
     assertTrue(Files.exists(discard));
     assertFalse(Files.exists(tmpFolder.resolve("outside.csv")));
+    assertTemporaryDirectoryIsEmpty();
   }
 
   @Test
@@ -336,7 +337,7 @@ class MigrationDiscardFileServiceTest {
 
     assertEquals(List.of(), service.retrieveFile(sourceExecution, detail("discard.zip")));
     assertTrue(Files.exists(discard));
-    assertWorkingDirectoryContainsNoFiles();
+    assertTemporaryDirectoryIsEmpty();
   }
 
   @Test
@@ -402,10 +403,8 @@ class MigrationDiscardFileServiceTest {
     }
   }
 
-  private void assertWorkingDirectoryContainsNoFiles() throws IOException {
-    try (Stream<Path> entries = Files.walk(tmpFolder)) {
-      assertTrue(entries.noneMatch(Files::isRegularFile));
-    }
+  private void assertTemporaryDirectoryIsEmpty() {
+    assertTmpDirectoryIsEmpty();
   }
 
   private MigrationFileExecution file(Long uploadId) {

@@ -325,8 +325,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(detailServiceMock).findDiscardDetails(source);
     assertTrue(Files.exists(zipPath));
     assertFalse(Files.exists(discards.resolve(tmp.getFileName())));
-    try (Stream<Path> entries = Files.walk(tmp)) {
-      assertTrue(entries.noneMatch(Files::isRegularFile));
+    try (Stream<Path> entries = Files.list(tmp)) {
+      assertTrue(entries.findAny().isEmpty());
     }
   }
 

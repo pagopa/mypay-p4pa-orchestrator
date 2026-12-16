@@ -18,11 +18,15 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -62,7 +66,15 @@ public class MigrationDiscardFileService {
 
     try {
       Files.createDirectories(discardDirectory);
-      return extractArchive(archive, discardDirectory);
+      Path archivePath = Files.createTempFile(tmpFolder, "discard-", ".zip");
+      try {
+        try (InputStream input = archive.getInputStream()) {
+          Files.copy(input, archivePath, StandardCopyOption.REPLACE_EXISTING);
+        }
+        return zipFileService.unzip(archivePath, discardDirectory);
+      } finally {
+        deleteArchive(archivePath);
+      }
     } catch (IOException failure) {
       throw new InvalidFileException("Cannot process discard archive for upload " + uploadId, failure);
     }
@@ -76,7 +88,7 @@ public class MigrationDiscardFileService {
       Path discardZipFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
       validateDiscardFile(detail, discardDirectory, discardZipFile);
       Path workingDirectory = Files.createTempDirectory(tmpFolder, detail.getIpaCode().concat("-extracted-"));
-      return extractArchive(new FileSystemResource(discardZipFile), workingDirectory);
+      return extractDiscardFiles(discardZipFile, workingDirectory);
     } catch (InvalidPathException failure) {
       throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
         "Invalid discard path for detail " + detail.getId());
@@ -88,27 +100,67 @@ public class MigrationDiscardFileService {
     }
   }
 
-  private List<Path> extractArchive(Resource archive, Path targetDirectory) throws IOException {
-    Path archivePath = Files.createTempFile(tmpFolder, "discard-", ".zip");
+  private List<Path> extractDiscardFiles(Path discardZipFile, Path workingDirectory) {
     try {
-      try (InputStream input = archive.getInputStream()) {
-        Files.copy(input, archivePath, StandardCopyOption.REPLACE_EXISTING);
+      List<Path> extractedFiles = zipFileService.unzip(discardZipFile, workingDirectory);
+      if (extractedFiles.isEmpty()) {
+        deleteTemporaryDirectory(workingDirectory);
       }
-      return zipFileService.unzip(archivePath, targetDirectory);
-    } finally {
-      deleteArchive(archivePath);
+      return extractedFiles;
+    } catch (RuntimeException failure) {
+      deleteTemporaryDirectory(workingDirectory);
+      throw failure;
     }
   }
 
   public void deletion(List<Path> pathsToDelete) {
-    if (pathsToDelete != null && !pathsToDelete.isEmpty()) {
-      for (Path pathToDelete : pathsToDelete) {
-        try {
-          Files.delete(pathToDelete);
-        } catch (IOException e) {
-          log.warn("Error occurred while deleting file: {} {}", pathToDelete, e.getMessage());
-        }
+    if (ObjectUtils.isEmpty(pathsToDelete)) {
+      return;
+    }
+
+    Set<Path> temporaryDirectories = new HashSet<>();
+    for (Path pathToDelete : pathsToDelete) {
+      Path temporaryDirectory = resolveTemporaryDirectory(pathToDelete);
+      if (temporaryDirectory == null) {
+        deleteFile(pathToDelete);
+      } else {
+        temporaryDirectories.add(temporaryDirectory);
       }
+    }
+    temporaryDirectories.forEach(this::deleteTemporaryDirectory);
+  }
+
+  private Path resolveTemporaryDirectory(Path file) {
+    Path normalizedFile = file.toAbsolutePath().normalize();
+    if (!normalizedFile.startsWith(tmpFolder) || normalizedFile.equals(tmpFolder)) {
+      return null;
+    }
+    Path directory = normalizedFile;
+    while (directory.getParent() != null && !directory.getParent().equals(tmpFolder)) {
+      directory = directory.getParent();
+    }
+    if (directory.getParent() == null || !directory.getParent().equals(tmpFolder)
+      || !directory.getFileName().toString().contains("-extracted-")) {
+      return null;
+    }
+    return directory;
+  }
+
+  private void deleteTemporaryDirectory(Path directory) {
+    try (Stream<Path> paths = Files.walk(directory)) {
+      for (Path path : paths.sorted(Comparator.comparingInt(Path::getNameCount).reversed()).toList()) {
+        deleteFile(path);
+      }
+    } catch (IOException failure) {
+      log.warn("Error occurred while cleaning temporary directory: {} {}", directory, failure.getMessage());
+    }
+  }
+
+  private void deleteFile(Path path) {
+    try {
+      Files.deleteIfExists(path);
+    } catch (IOException failure) {
+      log.warn("Error occurred while deleting file: {} {}", path, failure.getMessage());
     }
   }
 
