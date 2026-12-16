@@ -27,9 +27,10 @@ public class AssessmentsMigrationExportRejectionOnlyOperation extends AbstractMi
                                                           MigrationExecutionRepository executionRepository,
                                                           MigrationDiscardDetailService discardDetailService,
                                                           MigrationDiscardFileService discardFileService,
+                                                          FileService fileService,
                                                           CsvService csvService) {
     super(MigrationFileType.ASSESSMENTS, extractorService, migrationFileExecutionExportService, pollingProperties,
-      executionRepository, discardDetailService, discardFileService);
+      executionRepository, discardDetailService, discardFileService, fileService);
     this.csvService = csvService;
   }
 

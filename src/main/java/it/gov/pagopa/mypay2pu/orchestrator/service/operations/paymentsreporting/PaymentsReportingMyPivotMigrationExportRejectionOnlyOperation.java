@@ -8,6 +8,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionReposito
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationExportRejectOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.RejectLogicalKeyCollection;
 import org.springframework.stereotype.Service;
@@ -18,13 +19,14 @@ import java.nio.file.Path;
 public class PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation extends AbstractMigrationExportRejectOnlyOperation {
 
   public PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(ExtractorService extractorService,
-                                                          MigrationFileExecutionExportService migrationFileExecutionExportService,
-                                                          ExtractionPollingProperties pollingProperties,
-                                               MigrationExecutionRepository executionRepository,
-                                               MigrationDiscardDetailService discardDetailService,
-                                               MigrationDiscardFileService discardFileService) {
+                                                                       MigrationFileExecutionExportService migrationFileExecutionExportService,
+                                                                       ExtractionPollingProperties pollingProperties,
+                                                                       MigrationExecutionRepository executionRepository,
+                                                                       MigrationDiscardDetailService discardDetailService,
+                                                                       MigrationDiscardFileService discardFileService,
+                                                                       FileService fileService) {
     super(MigrationFileType.PAYMENTS_REPORTING_MYPIVOT, extractorService, migrationFileExecutionExportService, pollingProperties,
-      executionRepository, discardDetailService, discardFileService);
+      executionRepository, discardDetailService, discardFileService, fileService);
   }
 
   /**

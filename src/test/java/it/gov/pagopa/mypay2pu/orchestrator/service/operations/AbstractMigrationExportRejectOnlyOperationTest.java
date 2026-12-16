@@ -337,17 +337,17 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   }
 
   private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type,
-                                                                        MigrationDiscardFileService fileService) {
+                                                                        MigrationDiscardFileService migrationDiscardFileService) {
     var polling = new ExtractionPollingProperties(Duration.ofSeconds(10), Duration.ofMinutes(30),
       new ExtractionPollingProperties.Timeouts(
         new ExtractionPollingProperties.Defaults(Duration.ofMinutes(30), Duration.ofHours(1)), null));
     return switch (type) {
       case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(extractorServiceMock,
-        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileService, csv);
+        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileServiceMock, csv);
       case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(
-        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileService);
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileServiceMock);
       case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(
-        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, fileService);
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileServiceMock);
       default -> throw new IllegalArgumentException("Unexpected file type: " + type);
     };
   }
@@ -383,19 +383,19 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private AbstractMigrationExportRejectOnlyOperation operation(MigrationFileType type) {
     return switch (type) {
-      case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case DEBT_POSITIONS_PAID -> new DebtPositionsPaidMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case DEBT_POSITIONS_TYPE -> new DebtPositionsTypeMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case DEBT_POSITIONS_TYPE_ORG -> new DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case DEBT_POSITIONS_TYPE_ORG_OPERATORS -> new DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case ORGANIZATIONS -> new OrganizationsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case ORG_SIL_SERVICES -> new OrgSilServicesMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case PAYMENT_NOTIFICATION -> new PaymentNotificationMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case ASSESSMENTS -> new AssessmentsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case ASSESSMENTS_REGISTRY -> new AssessmentsRegistryMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case TREASURY_CSV_COMPLETE -> new TreasuryCsvCompleteMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
-      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(null, null, null, null, null, null);
-      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(null, null, null, null, null, null);
+      case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_PAID -> new DebtPositionsPaidMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE -> new DebtPositionsTypeMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE_ORG -> new DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE_ORG_OPERATORS -> new DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case ORGANIZATIONS -> new OrganizationsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case ORG_SIL_SERVICES -> new OrgSilServicesMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case PAYMENT_NOTIFICATION -> new PaymentNotificationMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case ASSESSMENTS -> new AssessmentsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case ASSESSMENTS_REGISTRY -> new AssessmentsRegistryMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case TREASURY_CSV_COMPLETE -> new TreasuryCsvCompleteMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
+      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null);
+      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null);
     };
   }
 
