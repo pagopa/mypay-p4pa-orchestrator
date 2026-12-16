@@ -13,7 +13,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionReposito
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
-import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.FileUtils;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.rejectlogicalkey.RejectLogicalKeyCollection;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,7 +29,6 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
   private final MigrationExecutionRepository executionRepository;
   private final MigrationDiscardDetailService discardDetailService;
   private final MigrationDiscardFileService discardFileService;
-  private final FileService fileService;
 
   protected AbstractMigrationExportRejectOnlyOperation(MigrationFileType fileType,
                                                        ExtractorService extractorService,
@@ -37,13 +36,11 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
                                                        ExtractionPollingProperties pollingProperties,
                                                        MigrationExecutionRepository executionRepository,
                                                        MigrationDiscardDetailService discardDetailService,
-                                                       MigrationDiscardFileService discardFileService,
-                                                       FileService fileService) {
+                                                       MigrationDiscardFileService discardFileService) {
     super(fileType, extractorService, exportService, pollingProperties);
     this.executionRepository = executionRepository;
     this.discardDetailService = discardDetailService;
     this.discardFileService = discardFileService;
-    this.fileService = fileService;
   }
 
   @Override
@@ -63,7 +60,7 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
       List<MigrationFileExecutionDetail> details = discardDetailService.findDiscardDetails(source);
       details.forEach(detail -> exportDiscard(request, source, detail, retrievedFiles));
     } finally {
-      fileService.deletion(retrievedFiles);
+      retrievedFiles.stream().map(Path::getParent).distinct().forEach(FileUtils::deletePath);
     }
   }
 

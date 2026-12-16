@@ -14,7 +14,6 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
-import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositions.DebtPositionsMigrationExportOperation;
@@ -73,13 +72,11 @@ class MigrationExportOperationsTest {
   private MigrationDiscardDetailService discardDetailServiceMock;
   @Mock
   private MigrationDiscardFileService discardFileServiceMock;
-  @Mock
-  private FileService fileServiceMock;
 
   @AfterEach
   void verifyMocks() {
     verifyNoMoreInteractions(extractorServiceMock, fileExecutionServiceMock,
-      executionRepositoryMock, discardDetailServiceMock, discardFileServiceMock, fileServiceMock);
+      executionRepositoryMock, discardDetailServiceMock, discardFileServiceMock);
   }
 
   @ParameterizedTest
@@ -120,7 +117,6 @@ class MigrationExportOperationsTest {
       context.registerBean(MigrationExecutionRepository.class, () -> executionRepositoryMock);
       context.registerBean(MigrationDiscardDetailService.class, () -> discardDetailServiceMock);
       context.registerBean(MigrationDiscardFileService.class, () -> discardFileServiceMock);
-      context.registerBean(FileService.class, () -> fileServiceMock);
       context.registerBean(CsvService.class, () -> new CsvService(';', '"'));
       context.registerBean(ExtractionPollingProperties.class,
         () -> new ExtractionPollingProperties(Duration.ofSeconds(10), Duration.ofMinutes(30),

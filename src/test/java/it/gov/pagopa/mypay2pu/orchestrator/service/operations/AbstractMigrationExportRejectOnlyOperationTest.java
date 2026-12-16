@@ -24,7 +24,6 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
-import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportRejectionOnlyOperation;
@@ -88,7 +87,6 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   @Mock private MigrationExecutionRepository executionRepositoryMock;
   @Mock private MigrationDiscardDetailService detailServiceMock;
   @Mock private MigrationDiscardFileService migrationDiscardFileServiceMock;
-  @Mock private FileService fileServiceMock;
 
   @TempDir
   Path temporaryDirectory;
@@ -97,7 +95,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   @AfterEach
   void verifyMocks() {
     verifyNoMoreInteractions(extractorServiceMock, exportServiceMock, executionRepositoryMock,
-      detailServiceMock, migrationDiscardFileServiceMock, fileServiceMock);
+      detailServiceMock, migrationDiscardFileServiceMock);
   }
 
   @ParameterizedTest
@@ -171,8 +169,10 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
     MigrationFileExecutionDetail first = detail("IPA1");
     MigrationFileExecutionDetail second = detail("IPA2");
-    Path firstCsv = Files.writeString(temporaryDirectory.resolve("first.csv"), "Ipa Code;iuv\nIPA1;A\nIPA1;A\nIPA1;B\n");
-    Path secondCsv = Files.writeString(temporaryDirectory.resolve("second.csv"), "Ipa Code;iuv\nIPA2;C\n");
+    Path firstDirectory = Files.createDirectory(temporaryDirectory.resolve("first"));
+    Path secondDirectory = Files.createDirectory(temporaryDirectory.resolve("second"));
+    Path firstCsv = Files.writeString(firstDirectory.resolve("first.csv"), "Ipa Code;iuv\nIPA1;A\nIPA1;A\nIPA1;B\n");
+    Path secondCsv = Files.writeString(secondDirectory.resolve("second.csv"), "Ipa Code;iuv\nIPA2;C\n");
     UUID firstId = UUID.randomUUID();
     UUID secondId = UUID.randomUUID();
     MigrationRequestDto request = request().period(new PeriodDto(FROM, TO)).ipaCodes(List.of("ORIGINAL"));
@@ -201,7 +201,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(detailServiceMock).findDiscardDetails(source);
     verify(migrationDiscardFileServiceMock).retrieveFile(source, first);
     verify(migrationDiscardFileServiceMock).retrieveFile(source, second);
-    verify(fileServiceMock).deletion(List.of(firstCsv, secondCsv));
+    assertFalse(Files.exists(firstDirectory));
+    assertFalse(Files.exists(secondDirectory));
     verify(exportServiceMock, times(2)).createPending(MIGRATION_ID, TYPE);
     verify(exportServiceMock).markExporting(eq(firstId), isA(LocalDateTime.class));
     verify(exportServiceMock).markExporting(eq(secondId), isA(LocalDateTime.class));
@@ -221,7 +222,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     String ipaCode, String content, String expectedCode) throws IOException {
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
     MigrationFileExecutionDetail detail = detail(ipaCode);
-    Path file = writeCsv(content);
+    Path directory = Files.createDirectory(temporaryDirectory.resolve("discard"));
+    Path file = Files.writeString(directory.resolve("reject.csv"), content);
     when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
@@ -237,7 +239,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(detailServiceMock).findSourceExecutions(PARENT_ID, TYPE);
     verify(detailServiceMock).findDiscardDetails(source);
     verify(migrationDiscardFileServiceMock).retrieveFile(source, detail);
-    verify(fileServiceMock).deletion(List.of(file));
+    assertFalse(Files.exists(directory));
   }
 
   @ParameterizedTest
@@ -256,10 +258,11 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   @ParameterizedTest
   @EnumSource(value = MigrationFileType.class, names = {"PAYMENTS_REPORTING_MYPAY", "PAYMENTS_REPORTING_MYPIVOT"})
-  void givenReportingDiscardWhenExecuteThenRemainsUnsupported(MigrationFileType type) {
+  void givenReportingDiscardWhenExecuteThenRemainsUnsupported(MigrationFileType type) throws IOException {
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
     MigrationFileExecutionDetail detail = detail("IPA1");
-    Path file = temporaryDirectory.resolve("reject.csv");
+    Path directory = Files.createDirectory(temporaryDirectory.resolve("discard"));
+    Path file = directory.resolve("reject.csv");
     when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, type)).thenReturn(List.of(source));
@@ -275,7 +278,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(detailServiceMock).findSourceExecutions(PARENT_ID, type);
     verify(detailServiceMock).findDiscardDetails(source);
     verify(migrationDiscardFileServiceMock).retrieveFile(source, detail);
-    verify(fileServiceMock).deletion(List.of(file));
+    assertFalse(Files.exists(directory));
   }
 
   @ParameterizedTest
@@ -291,9 +294,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       zip.closeEntry();
     }
     var foldersProperties = new FoldersProperties(tmp.toString());
-    var fileService = new FileService(foldersProperties);
     var discardFileService = new MigrationDiscardFileService(null, new ZipFileService(10, 4096, 100),
-      fileService, foldersProperties,
+      foldersProperties,
       new MigrationTransferProperties(new MigrationTransferProperties.Storage(output.toString())));
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID())
       .extractionId("extraction").build();
@@ -303,7 +305,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
     when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
-    var operation = lifecycleOperation(TYPE, discardFileService, fileService);
+    var operation = lifecycleOperation(TYPE, discardFileService);
     if (valid) {
       UUID id = UUID.randomUUID();
       when(exportServiceMock.createPending(MIGRATION_ID, TYPE)).thenReturn(pending(id));
@@ -335,22 +337,21 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   }
 
   private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type) {
-    return lifecycleOperation(type, migrationDiscardFileServiceMock, fileServiceMock);
+    return lifecycleOperation(type, migrationDiscardFileServiceMock);
   }
 
   private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type,
-                                                                        MigrationDiscardFileService migrationDiscardFileService,
-                                                                        FileService fileService) {
+                                                                        MigrationDiscardFileService migrationDiscardFileService) {
     var polling = new ExtractionPollingProperties(Duration.ofSeconds(10), Duration.ofMinutes(30),
       new ExtractionPollingProperties.Timeouts(
         new ExtractionPollingProperties.Defaults(Duration.ofMinutes(30), Duration.ofHours(1)), null));
     return switch (type) {
       case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(extractorServiceMock,
-        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileService, csv);
+        exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, csv);
       case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(
-        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileService);
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService);
       case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(
-        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService, fileService);
+        extractorServiceMock, exportServiceMock, polling, executionRepositoryMock, detailServiceMock, migrationDiscardFileService);
       default -> throw new IllegalArgumentException("Unexpected file type: " + type);
     };
   }
@@ -386,19 +387,19 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private AbstractMigrationExportRejectOnlyOperation operation(MigrationFileType type) {
     return switch (type) {
-      case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case DEBT_POSITIONS_PAID -> new DebtPositionsPaidMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case DEBT_POSITIONS_TYPE -> new DebtPositionsTypeMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case DEBT_POSITIONS_TYPE_ORG -> new DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case DEBT_POSITIONS_TYPE_ORG_OPERATORS -> new DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case ORGANIZATIONS -> new OrganizationsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case ORG_SIL_SERVICES -> new OrgSilServicesMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case PAYMENT_NOTIFICATION -> new PaymentNotificationMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case ASSESSMENTS -> new AssessmentsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case ASSESSMENTS_REGISTRY -> new AssessmentsRegistryMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case TREASURY_CSV_COMPLETE -> new TreasuryCsvCompleteMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null, csv);
-      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null);
-      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, null);
+      case DEBT_POSITIONS -> new DebtPositionsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_PAID -> new DebtPositionsPaidMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE -> new DebtPositionsTypeMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE_ORG -> new DebtPositionsTypeOrgMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case DEBT_POSITIONS_TYPE_ORG_OPERATORS -> new DebtPositionsTypeOrgOperatorsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case ORGANIZATIONS -> new OrganizationsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case ORG_SIL_SERVICES -> new OrgSilServicesMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case PAYMENT_NOTIFICATION -> new PaymentNotificationMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case ASSESSMENTS -> new AssessmentsMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case ASSESSMENTS_REGISTRY -> new AssessmentsRegistryMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case TREASURY_CSV_COMPLETE -> new TreasuryCsvCompleteMigrationExportRejectionOnlyOperation(null, null, null, null, null, null, csv);
+      case PAYMENTS_REPORTING_MYPAY -> new PaymentsReportingMyPayMigrationExportRejectionOnlyOperation(null, null, null, null, null, null);
+      case PAYMENTS_REPORTING_MYPIVOT -> new PaymentsReportingMyPivotMigrationExportRejectionOnlyOperation(null, null, null, null, null, null);
     };
   }
 

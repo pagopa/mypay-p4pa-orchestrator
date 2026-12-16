@@ -8,8 +8,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
-import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.FileUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -31,18 +31,15 @@ public class MigrationDiscardFileService {
 
   private final PuMigrationService puMigrationService;
   private final ZipFileService zipFileService;
-  private final FileService fileService;
   private final Path tmpFolder;
   private final Path extractorOutputPath;
 
   public MigrationDiscardFileService(PuMigrationService puMigrationService,
                                      ZipFileService zipFileService,
-                                     FileService fileService,
                                      FoldersProperties foldersProperties,
                                      MigrationTransferProperties transferProperties) {
     this.puMigrationService = puMigrationService;
     this.zipFileService = zipFileService;
-    this.fileService = fileService;
     this.tmpFolder = Path.of(foldersProperties.tmp()).toAbsolutePath().normalize();
     try {
       Files.createDirectories(tmpFolder);
@@ -79,15 +76,22 @@ public class MigrationDiscardFileService {
     }
   }
 
-  /** Extracts the discard archive into temporary storage for processing. */
+  private Path createWorkingDirectory(String ipaCode) {
+    try {
+      return Files.createTempDirectory(tmpFolder, ipaCode.concat("-extracted-"));
+    } catch (IOException failure) {
+      throw new InvalidFileException("Cannot create temporary discard directory", failure);
+    }
+  }
+
+  /** Extracts the discard archive into a dedicated temporary directory and returns the extracted files. */
   public List<Path> retrieveFile(MigrationFileExecution migrationFileExecution, MigrationFileExecutionDetail detail) {
     log.debug("Retrieving discard migrationFileExecution for detail {}", detail.getId());
     try {
       Path discardDirectory = resolveDiscardDirectory(migrationFileExecution.getExtractionId());
       Path discardZipFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
       validateDiscardFile(detail, discardDirectory, discardZipFile);
-      Path workingDirectory = Files.createTempDirectory(tmpFolder, detail.getIpaCode().concat("-extracted-"));
-      return extractDiscardFiles(discardZipFile, workingDirectory);
+      return extractDiscardFiles(discardZipFile, createWorkingDirectory(detail.getIpaCode()));
     } catch (InvalidPathException failure) {
       throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
         "Invalid discard path for detail " + detail.getId());
@@ -103,13 +107,14 @@ public class MigrationDiscardFileService {
     try {
       List<Path> extractedFiles = zipFileService.unzip(discardZipFile, workingDirectory);
       if (extractedFiles.isEmpty()) {
-        fileService.deleteTemporaryDirectory(workingDirectory);
+        FileUtils.deletePath(workingDirectory);
       }
       return extractedFiles;
     } catch (RuntimeException failure) {
-      fileService.deleteTemporaryDirectory(workingDirectory);
+      FileUtils.deletePath(workingDirectory);
       throw failure;
     }
+
   }
 
   private Path resolveDiscardDirectory(String extractionId) {
