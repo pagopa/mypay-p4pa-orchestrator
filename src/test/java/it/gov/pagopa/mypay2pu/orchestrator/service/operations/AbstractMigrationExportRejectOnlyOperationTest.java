@@ -24,6 +24,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardDetailService
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportRejectionOnlyOperation;
@@ -86,7 +87,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   @Mock private MigrationFileExecutionExportService exportServiceMock;
   @Mock private MigrationExecutionRepository executionRepositoryMock;
   @Mock private MigrationDiscardDetailService detailServiceMock;
-  @Mock private MigrationDiscardFileService fileServiceMock;
+  @Mock private MigrationDiscardFileService migrationDiscardFileServiceMock;
+  @Mock private FileService fileServiceMock;
 
   @TempDir
   Path temporaryDirectory;
@@ -95,7 +97,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   @AfterEach
   void verifyMocks() {
     verifyNoMoreInteractions(extractorServiceMock, exportServiceMock, executionRepositoryMock,
-      detailServiceMock, fileServiceMock);
+      detailServiceMock, migrationDiscardFileServiceMock, fileServiceMock);
   }
 
   @ParameterizedTest
@@ -178,8 +180,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
     when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(first, second));
-    when(fileServiceMock.retrieveFile(source, first)).thenReturn(List.of(firstCsv));
-    when(fileServiceMock.retrieveFile(source, second)).thenReturn(List.of(secondCsv));
+    when(migrationDiscardFileServiceMock.retrieveFile(source, first)).thenReturn(List.of(firstCsv));
+    when(migrationDiscardFileServiceMock.retrieveFile(source, second)).thenReturn(List.of(secondCsv));
     when(exportServiceMock.createPending(MIGRATION_ID, TYPE)).thenReturn(pending(firstId), pending(secondId));
     ExtractionRequest firstRequest = new ExtractionRequest(List.of("IPA1"), TYPE, null,
       new ExtractionFilters(FROM, TO, "A,B"));
@@ -197,8 +199,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(executionRepositoryMock).findById(MIGRATION_ID);
     verify(detailServiceMock).findSourceExecutions(PARENT_ID, TYPE);
     verify(detailServiceMock).findDiscardDetails(source);
-    verify(fileServiceMock).retrieveFile(source, first);
-    verify(fileServiceMock).retrieveFile(source, second);
+    verify(migrationDiscardFileServiceMock).retrieveFile(source, first);
+    verify(migrationDiscardFileServiceMock).retrieveFile(source, second);
     verify(fileServiceMock).deletion(List.of(firstCsv, secondCsv));
     verify(exportServiceMock, times(2)).createPending(MIGRATION_ID, TYPE);
     verify(exportServiceMock).markExporting(eq(firstId), isA(LocalDateTime.class));
@@ -224,7 +226,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
     when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
-    when(fileServiceMock.retrieveFile(source, detail)).thenReturn(List.of(file));
+    when(migrationDiscardFileServiceMock.retrieveFile(source, detail)).thenReturn(List.of(file));
     var operation = lifecycleOperation(TYPE);
     var request = request();
 
@@ -234,7 +236,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(executionRepositoryMock).findById(MIGRATION_ID);
     verify(detailServiceMock).findSourceExecutions(PARENT_ID, TYPE);
     verify(detailServiceMock).findDiscardDetails(source);
-    verify(fileServiceMock).retrieveFile(source, detail);
+    verify(migrationDiscardFileServiceMock).retrieveFile(source, detail);
     verify(fileServiceMock).deletion(List.of(file));
   }
 
@@ -262,7 +264,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, type)).thenReturn(List.of(source));
     when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
-    when(fileServiceMock.retrieveFile(source, detail)).thenReturn(List.of(file));
+    when(migrationDiscardFileServiceMock.retrieveFile(source, detail)).thenReturn(List.of(file));
     var operation = lifecycleOperation(type);
     var request = request();
 
@@ -272,7 +274,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(executionRepositoryMock).findById(MIGRATION_ID);
     verify(detailServiceMock).findSourceExecutions(PARENT_ID, type);
     verify(detailServiceMock).findDiscardDetails(source);
-    verify(fileServiceMock).retrieveFile(source, detail);
+    verify(migrationDiscardFileServiceMock).retrieveFile(source, detail);
     verify(fileServiceMock).deletion(List.of(file));
   }
 
@@ -289,7 +291,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       zip.closeEntry();
     }
     var fileService = new MigrationDiscardFileService(null, new ZipFileService(10, 4096, 100),
-      new FoldersProperties(tmp.toString()),
+      null, new FoldersProperties(tmp.toString()),
       new MigrationTransferProperties(new MigrationTransferProperties.Storage(output.toString())));
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID())
       .extractionId("extraction").build();
@@ -331,7 +333,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   }
 
   private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type) {
-    return lifecycleOperation(type, fileServiceMock);
+    return lifecycleOperation(type, migrationDiscardFileServiceMock);
   }
 
   private AbstractMigrationExportRejectOnlyOperation lifecycleOperation(MigrationFileType type,
