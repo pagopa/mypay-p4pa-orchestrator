@@ -76,14 +76,6 @@ public class MigrationDiscardFileService {
     }
   }
 
-  private Path createWorkingDirectory(String ipaCode) {
-    try {
-      return Files.createTempDirectory(tmpFolder, ipaCode.concat("-extracted-"));
-    } catch (IOException failure) {
-      throw new InvalidFileException("Cannot create temporary discard directory", failure);
-    }
-  }
-
   /** Extracts the discard archive into a dedicated temporary directory and returns the extracted files. */
   public List<Path> retrieveFile(MigrationFileExecution migrationFileExecution, MigrationFileExecutionDetail detail) {
     log.debug("Retrieving discard migrationFileExecution for detail {}", detail.getId());
@@ -91,7 +83,8 @@ public class MigrationDiscardFileService {
       Path discardDirectory = resolveDiscardDirectory(migrationFileExecution.getExtractionId());
       Path discardZipFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
       validateDiscardFile(detail, discardDirectory, discardZipFile);
-      return extractDiscardFiles(discardZipFile, createWorkingDirectory(detail.getIpaCode()));
+      Path workingDirectory = Files.createTempDirectory(tmpFolder, detail.getIpaCode().concat("-extracted-"));
+      return extractDiscardFiles(discardZipFile, workingDirectory);
     } catch (InvalidPathException failure) {
       throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
         "Invalid discard path for detail " + detail.getId());
