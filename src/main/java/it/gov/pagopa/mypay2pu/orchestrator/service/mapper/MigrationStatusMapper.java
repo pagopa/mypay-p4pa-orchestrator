@@ -14,7 +14,6 @@ import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationStatusResolver;
-import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -25,10 +24,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Component
 public class MigrationStatusMapper {
 
+  private static final String PU_OUTCOME_FAILURE = "TRANSFER_OUTCOME_PU_FAILED";
   private final MigrationStatusResolver migrationStatusResolver;
 
   private static final Set<MigrationFileExecutionStatus> TERMINAL_FILE_STATUSES = EnumSet.of(
@@ -178,10 +179,16 @@ public class MigrationStatusMapper {
 
   private boolean hasFinalTransferOutcome(MigrationFileExecution file, List<MigrationFileExecutionDetail> details) {
     return TERMINAL_FILE_STATUSES.contains(file.getStatus())
-      && (file.getUploadStatus() == UploadsStatusEnum.COMPLETED || file.getUploadStatus() == UploadsStatusEnum.ERROR)
+      && !hasTechnicalFailure(file)
       && !details.isEmpty()
       && details.stream().allMatch(detail -> TERMINAL_DETAIL_STATUSES.contains(detail.getStatus())
         && detail.getNumTotalRows() != null && detail.getNumCorrectlyImportedRows() != null);
+  }
+
+  private boolean hasTechnicalFailure(MigrationFileExecution file) {
+    return StringUtils.hasText(file.getExtractionErrorCode())
+      || (StringUtils.hasText(file.getUploadErrorCode())
+        && !PU_OUTCOME_FAILURE.equals(file.getUploadErrorCode()));
   }
 
   private Long sumIfComplete(

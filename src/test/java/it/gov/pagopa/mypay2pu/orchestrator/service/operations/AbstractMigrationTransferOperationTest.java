@@ -12,6 +12,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransferService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationOutcomeFinalizationService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationPlanExecutorService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationToolkitSharedFolderService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.TransferOutcomeCollector;
@@ -70,6 +71,8 @@ class AbstractMigrationTransferOperationTest {
   private TransferOutcomeCollector transferOutcomeCollectorMock;
   @Mock
   private MigrationOperation childOperationMock;
+  @Mock
+  private MigrationOutcomeFinalizationService outcomeFinalizationServiceMock;
 
   @AfterEach
   void verifyMocks() {
@@ -78,7 +81,8 @@ class AbstractMigrationTransferOperationTest {
       puMigrationServiceMock,
       uploadResponseMock,
       transferOutcomeCollectorMock,
-      childOperationMock
+      childOperationMock,
+      outcomeFinalizationServiceMock
     );
   }
 
@@ -121,17 +125,24 @@ class AbstractMigrationTransferOperationTest {
     );
     when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
       .thenReturn(List.of(file));
+    when(outcomeFinalizationServiceMock.finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(file));
+    when(outcomeFinalizationServiceMock.finalizeNode(MIGRATION_ID, MigrationFileType.ORG_SIL_SERVICES))
+      .thenReturn(List.of());
     AbstractMigrationTransferOperation parent = operation(MigrationFileType.ORGANIZATIONS);
 
-    new MigrationPlanExecutorService(Tracer.NOOP).execute(request, Map.of(
+    new MigrationPlanExecutorService(Tracer.NOOP, outcomeFinalizationServiceMock).execute(request, Map.of(
       MigrationFileType.ORGANIZATIONS, parent,
       MigrationFileType.ORG_SIL_SERVICES, childOperationMock
     ));
 
-    InOrder order = inOrder(transferServiceMock, transferOutcomeCollectorMock, childOperationMock);
+    InOrder order = inOrder(transferServiceMock, transferOutcomeCollectorMock,
+      outcomeFinalizationServiceMock, childOperationMock);
     order.verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     order.verify(transferOutcomeCollectorMock).collect(same(file));
+    order.verify(outcomeFinalizationServiceMock).finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     order.verify(childOperationMock).execute(request);
+    order.verify(outcomeFinalizationServiceMock).finalizeNode(MIGRATION_ID, MigrationFileType.ORG_SIL_SERVICES);
     verifyNoInteractions(puMigrationServiceMock);
   }
 
@@ -149,7 +160,7 @@ class AbstractMigrationTransferOperationTest {
     AbstractMigrationTransferOperation parent = operation(MigrationFileType.ORGANIZATIONS);
     ConflictException failure = new ConflictException("TRANSFER_OUTCOME_PU_FAILED", "PU processing failed");
     doThrow(failure).when(transferOutcomeCollectorMock).collect(same(file));
-    MigrationPlanExecutorService executor = new MigrationPlanExecutorService(Tracer.NOOP);
+    MigrationPlanExecutorService executor = new MigrationPlanExecutorService(Tracer.NOOP, outcomeFinalizationServiceMock);
     Map<MigrationFileType, MigrationOperation> operations = Map.of(
       MigrationFileType.ORGANIZATIONS, parent,
       MigrationFileType.ORG_SIL_SERVICES, childOperationMock

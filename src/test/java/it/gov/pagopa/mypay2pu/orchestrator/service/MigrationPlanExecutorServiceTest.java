@@ -13,8 +13,11 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.AsyncConfiguration;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import org.junit.jupiter.api.AfterEach;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationOperation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,6 +42,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -48,7 +55,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MigrationPlanExecutorServiceTest {
 
-  private final MigrationPlanExecutorService planExecutor = new MigrationPlanExecutorService(Tracer.NOOP);
+  private final MigrationOutcomeFinalizationService outcomeFinalizationService =
+    mock(MigrationOutcomeFinalizationService.class);
+  private final MigrationPlanExecutorService planExecutor =
+    new MigrationPlanExecutorService(Tracer.NOOP, outcomeFinalizationService);
+
+  @AfterEach
+  void verifyMocks() {
+    verifyNoMoreInteractions(outcomeFinalizationService);
+  }
 
   @Test
   void givenMigrationPlanWhenValidateThenVisitEveryFileTypeOnceWithoutCycles() {
@@ -190,7 +205,8 @@ class MigrationPlanExecutorServiceTest {
       Slf4JEventListener listener = new Slf4JEventListener();
       Tracer tracer = new OtelTracer(otelTracer, new OtelCurrentTraceContext(), listener::onEvent);
       ContextStorage storage = new EventPublishingContextWrapper(listener::onEvent).apply(ContextStorage.get());
-      MigrationPlanExecutorService tracedPlanExecutor = new MigrationPlanExecutorService(tracer);
+      MigrationPlanExecutorService tracedPlanExecutor =
+        new MigrationPlanExecutorService(tracer, outcomeFinalizationService);
       ThreadPoolTaskExecutor executor = (ThreadPoolTaskExecutor) new AsyncConfiguration()
         .orchestratorTaskExecutor(1, 1, 10, tracer);
       executor.initialize();
@@ -267,12 +283,28 @@ class MigrationPlanExecutorServiceTest {
   void givenParentTransferOutcomeWhenExecuteThenAwaitsItBeforeStartingChild(MigrationAction action) {
     UUID migrationId = UUID.randomUUID();
     AtomicBoolean transferOutcomeAvailable = new AtomicBoolean();
+    AtomicBoolean parentFinalized = new AtomicBoolean();
+    MigrationFileExecution warningOutcome =
+      MigrationFileExecution.builder().status(MigrationFileExecutionStatus.WARNING).build();
+    MigrationFileExecution completedOutcome =
+      MigrationFileExecution.builder().status(MigrationFileExecutionStatus.COMPLETED).build();
+    when(outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS))
+      .thenAnswer(invocation -> {
+        assertTrue(transferOutcomeAvailable.get());
+        parentFinalized.set(true);
+        return List.of(warningOutcome);
+      });
+    when(outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORG_SIL_SERVICES))
+      .thenReturn(List.of(completedOutcome));
     MigrationOperation parent = operation(MigrationFileType.ORGANIZATIONS, request -> {
       assertFalse(transferOutcomeAvailable.get());
       transferOutcomeAvailable.set(true);
     });
     MigrationOperation child = operation(MigrationFileType.ORG_SIL_SERVICES,
-      request -> assertTrue(transferOutcomeAvailable.get()));
+      request -> {
+        assertTrue(transferOutcomeAvailable.get());
+        assertTrue(parentFinalized.get());
+      });
 
     planExecutor.execute(
       request(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES)
@@ -280,13 +312,19 @@ class MigrationPlanExecutorServiceTest {
       Map.of(MigrationFileType.ORGANIZATIONS, parent, MigrationFileType.ORG_SIL_SERVICES, child));
 
     assertTrue(transferOutcomeAvailable.get());
+    verify(outcomeFinalizationService).finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
+    verify(outcomeFinalizationService).finalizeNode(migrationId, MigrationFileType.ORG_SIL_SERVICES);
   }
 
   @Test
   void givenFailedParentTransferOutcomeWhenExecuteThenBlocksOnlyItsDescendants() {
     UUID migrationId = UUID.randomUUID();
     Set<MigrationFileType> executed = ConcurrentHashMap.newKeySet();
-    ConflictException failure = new ConflictException("TRANSFER_OUTCOME_PU_FAILED", "parent failed");
+    when(outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of());
+    when(outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORG_SIL_SERVICES))
+      .thenReturn(List.of());
+    ConflictException failure = new ConflictException("TRANSFER_OUTCOME_DETAIL_FAILED", "parent failed");
     Map<MigrationFileType, MigrationOperation> operations = operations(executed,
       MigrationFileType.ORGANIZATIONS,
       MigrationFileType.DEBT_POSITIONS_TYPE_ORG,
@@ -305,6 +343,33 @@ class MigrationPlanExecutorServiceTest {
     assertSame(failure, thrown);
     assertEquals(Set.of(MigrationFileType.ORGANIZATIONS, MigrationFileType.DEBT_POSITIONS_TYPE_ORG,
       MigrationFileType.ORG_SIL_SERVICES), executed);
+    verify(outcomeFinalizationService).finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
+    verify(outcomeFinalizationService).finalizeNode(migrationId, MigrationFileType.ORG_SIL_SERVICES);
+  }
+
+  @Test
+  void givenFinalizedFailedParentWhenExecuteThenBlocksItsDescendants() {
+    UUID migrationId = UUID.randomUUID();
+    Set<MigrationFileType> executed = ConcurrentHashMap.newKeySet();
+    MigrationOperation parent = operation(MigrationFileType.ORGANIZATIONS,
+      request -> executed.add(MigrationFileType.ORGANIZATIONS));
+    MigrationOperation child = operation(MigrationFileType.ORG_SIL_SERVICES,
+      request -> executed.add(MigrationFileType.ORG_SIL_SERVICES));
+    MigrationFileExecution failedOutcome =
+      MigrationFileExecution.builder().status(MigrationFileExecutionStatus.FAILED).build();
+    when(outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(failedOutcome));
+    MigrationRequestDto request = request(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES)
+      .migrationId(migrationId).action(MigrationAction.TRANSFER);
+    Map<MigrationFileType, MigrationOperation> operations =
+      Map.of(MigrationFileType.ORGANIZATIONS, parent, MigrationFileType.ORG_SIL_SERVICES, child);
+
+    ConflictException failure = assertThrows(ConflictException.class, () -> planExecutor.execute(
+      request, operations));
+
+    assertEquals("TRANSFER_OUTCOME_DETAIL_FAILED", failure.getCode());
+    assertEquals(Set.of(MigrationFileType.ORGANIZATIONS), executed);
+    verify(outcomeFinalizationService).finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
   }
 
   @Test

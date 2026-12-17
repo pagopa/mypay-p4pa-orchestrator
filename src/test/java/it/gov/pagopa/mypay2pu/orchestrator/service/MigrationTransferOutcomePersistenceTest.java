@@ -38,10 +38,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class MigrationTransferOutcomePersistenceTest {
 
   @Autowired private MigrationFileExecutionTransferOutcomeService service;
+  @Autowired private MigrationOutcomeFinalizationService outcomeFinalizationService;
   @Autowired private MigrationFileExecutionRepository fileRepository;
   @Autowired private MigrationFileExecutionDetailRepository detailRepository;
   @Autowired private PlatformTransactionManager transactionManager;
   private UUID fileId;
+  private UUID migrationId;
   private UUID detailId;
 
   @AfterEach
@@ -60,6 +62,7 @@ class MigrationTransferOutcomePersistenceTest {
 
     recordTransferOutcome();
 
+    outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
     assertEquals(MigrationFileExecutionStatus.COMPLETED, fileRepository.findById(fileId).orElseThrow().getStatus());
     List<MigrationFileExecutionDetail> details = detailRepository.findAllByMigrationFileExecutionId(fileId);
     assertEquals(1, details.size());
@@ -80,6 +83,7 @@ class MigrationTransferOutcomePersistenceTest {
       .numTotalRows(Long.MAX_VALUE).numCorrectlyImportedRows(Long.MAX_VALUE - 1);
 
     service.recordTransferOutcome(fileId, upload, List.of(detail));
+    outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
 
     MigrationFileExecutionDetail persisted = detailRepository.findById(detailId).orElseThrow();
     assertEquals(Long.MAX_VALUE, persisted.getNumTotalRows());
@@ -179,6 +183,7 @@ class MigrationTransferOutcomePersistenceTest {
 
     service.recordTransferOutcome(fileId,
       new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED).numTotalFiles(1), snapshot);
+    outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
 
     MigrationFileExecutionStatus expectedFileStatus = switch (status) {
       case COMPLETED -> MigrationFileExecutionStatus.COMPLETED;
@@ -237,6 +242,7 @@ class MigrationTransferOutcomePersistenceTest {
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL,
       detailRepository.findById(detailId).orElseThrow().getStatus());
     service.recordTransferOutcome(fileId, completed, List.of(secondTerminal, firstTerminal));
+    outcomeFinalizationService.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
 
     MigrationFileExecutionDetail finalized = detailRepository.findById(detailId).orElseThrow();
     MigrationFileExecutionDetail secondFinalized = detailRepository.findById(secondId).orElseThrow();
@@ -283,7 +289,8 @@ class MigrationTransferOutcomePersistenceTest {
   }
 
   private void createFile() {
-    fileId = fileRepository.saveAndFlush(MigrationFileExecution.builder().migrationId(UUID.randomUUID())
+    migrationId = UUID.randomUUID();
+    fileId = fileRepository.saveAndFlush(MigrationFileExecution.builder().migrationId(migrationId)
       .fileType(MigrationFileType.ORGANIZATIONS).status(MigrationFileExecutionStatus.WAITING_PU)
       .uploadId(42L).uploadStatus(UploadsStatusEnum.UPLOADED)
       .uploadCompletedAt(LocalDateTime.of(2026, Month.NOVEMBER, 18, 12, 0)).build()).getId();

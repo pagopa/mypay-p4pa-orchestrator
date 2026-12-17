@@ -9,20 +9,13 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
-import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionRepository;
-import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
@@ -44,18 +37,15 @@ public class MigrationActionExecutor {
   private final MigrationFacadeService migrationFacadeService;
   private final MigrationExecutionRepository migrationExecutionRepository;
   private final MigrationFileExecutionRepository migrationFileExecutionRepository;
-  private final MigrationFileExecutionDetailRepository migrationFileExecutionDetailRepository;
   private final MigrationStatusResolver migrationStatusResolver;
 
   public MigrationActionExecutor(MigrationFacadeService migrationFacadeService,
                                  MigrationExecutionRepository migrationExecutionRepository,
                                  MigrationFileExecutionRepository migrationFileExecutionRepository,
-                                 MigrationFileExecutionDetailRepository migrationFileExecutionDetailRepository,
                                  MigrationStatusResolver migrationStatusResolver) {
     this.migrationFacadeService = migrationFacadeService;
     this.migrationExecutionRepository = migrationExecutionRepository;
     this.migrationFileExecutionRepository = migrationFileExecutionRepository;
-    this.migrationFileExecutionDetailRepository = migrationFileExecutionDetailRepository;
     this.migrationStatusResolver = migrationStatusResolver;
   }
 
@@ -119,7 +109,6 @@ public class MigrationActionExecutor {
 
   private void applyTransferOutcome(MigrationExecution execution) {
     List<MigrationFileExecution> selected = selectedFiles(execution);
-    recalculateFileExecutionStatuses(selected);
     execution.setFileTypeCountCompleted(migrationStatusResolver.countSuccessfulFileTypes(selected));
     for (MigrationFileExecution file : selected) {
       if (file.getStatus() == MigrationFileExecutionStatus.FAILED) {
@@ -133,36 +122,6 @@ public class MigrationActionExecutor {
       throw new IllegalStateException("Migration has missing or unsuccessful PU transfer outcome");
     }
     execution.setStatus(status);
-  }
-
-  private void recalculateFileExecutionStatuses(List<MigrationFileExecution> files) {
-    List<UUID> fileExecutionIds = files.stream()
-      .map(MigrationFileExecution::getId)
-      .filter(Objects::nonNull)
-      .toList();
-    if (fileExecutionIds.isEmpty()) {
-      return;
-    }
-
-    Map<UUID, List<MigrationFileExecutionDetail>> detailsByFileExecutionId =
-      migrationFileExecutionDetailRepository.findAllByMigrationFileExecutionIdIn(fileExecutionIds).stream()
-        .collect(Collectors.groupingBy(MigrationFileExecutionDetail::getMigrationFileExecutionId));
-    List<MigrationFileExecution> changedFiles = new ArrayList<>();
-    for (MigrationFileExecution file : files) {
-      if (file.getId() == null) {
-        continue;
-      }
-      MigrationFileExecutionStatus resolvedStatus = migrationStatusResolver.resolveTransferFileStatus(
-        file, detailsByFileExecutionId.getOrDefault(file.getId(), List.of())
-      );
-      if (resolvedStatus != file.getStatus()) {
-        file.setStatus(resolvedStatus);
-        changedFiles.add(file);
-      }
-    }
-    if (!changedFiles.isEmpty()) {
-      migrationFileExecutionRepository.saveAll(changedFiles);
-    }
   }
 
   private List<MigrationFileExecution> selectedFiles(MigrationExecution execution) {

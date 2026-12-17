@@ -2,7 +2,6 @@ package it.gov.pagopa.mypay2pu.orchestrator.service;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
@@ -10,26 +9,17 @@ import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDeta
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationFileExecutionDetailMapper;
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTransferOutcomeValidator;
-import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
-import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
-import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.COMPLETED;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.FAILED;
-import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.WAITING_PU;
-import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.WARNING;
 
 /** Applies correlated PU snapshots in short transactions, without remote calls. */
 @Service
@@ -38,6 +28,12 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
   private static final String DISCARD_ARCHIVE_PREFIX = "ERROR-";
   private static final String DISCARD_ARCHIVE_SUFFIX = ".zip";
   private static final String INVALID_DISCARD_FILE = "TRANSFER_OUTCOME_INVALID_DISCARD_FILE";
+  private static final Set<MigrationFileExecutionDetailStatus> TERMINAL_DETAIL_STATUSES =
+    Set.of(
+      MigrationFileExecutionDetailStatus.COMPLETED,
+      MigrationFileExecutionDetailStatus.PARTIAL,
+      MigrationFileExecutionDetailStatus.FAILED
+    );
 
   private final MigrationFileExecutionRepository fileRepository;
   private final MigrationFileExecutionDetailRepository detailRepository;
@@ -75,30 +71,32 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       return file;
     }
 
-    if (hasCompleteFileSnapshot(upload, snapshot, missingExisting)) {
-      validator.validateFinalDetailCounts(snapshot);
-    }
-    MigrationFileExecutionStatus target = resolveOutcome(upload, snapshot, missingExisting);
-
     validator.validateRecordTransferOutcome(file, upload);
     snapshot.forEach(detail -> {
       MigrationFileExecutionDetail original = uploadDetailId2MigrationFileDetail.get(detail.getUploadDetailId());
       detailMapper.updateMigrationFileExecutionDetail(original, detail);
     });
     file.setUploadStatus(upload.getStatus());
-    file.setStatus(target);
-    isCompleted = validator.isCompleted(file);
-    if (isCompleted) {
-      updateWaitingDetails(existing);
-    }
-    if (!existing.isEmpty() && (!snapshot.isEmpty() || isCompleted)) {
+    if (!existing.isEmpty() && !snapshot.isEmpty()) {
       detailRepository.saveAll(existing);
     }
-    if (target == FAILED) {
-      file.setUploadErrorCode("TRANSFER_OUTCOME_PU_FAILED");
-      file.setUploadErrorMsg(puError(upload, snapshot));
-    }
     return fileRepository.save(file);
+  }
+
+  public boolean hasCompleteDetailOutcomes(UUID migrationFileExecutionId) {
+    List<MigrationFileExecutionDetail> details =
+      detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId);
+    return !details.isEmpty()
+      && details.stream().allMatch(detail -> TERMINAL_DETAIL_STATUSES.contains(detail.getStatus()));
+  }
+
+  public boolean hasDiscardEvidence(UUID migrationFileExecutionId) {
+    return detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId).stream()
+      .anyMatch(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.PARTIAL
+        || detail.getStatus() == MigrationFileExecutionDetailStatus.FAILED
+        || (detail.getNumTotalRows() != null
+          && detail.getNumCorrectlyImportedRows() != null
+          && detail.getNumCorrectlyImportedRows() < detail.getNumTotalRows()));
   }
 
   @Transactional
@@ -255,54 +253,4 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
         ? MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL : MigrationFileExecutionDetailStatus.FAILED));
   }
 
-  private MigrationFileExecutionStatus resolveOutcome(Uploads upload,
-                                                       List<UploadDetails> details,
-                                                       boolean missingExisting) {
-    if (hasPuFailure(upload, details)) {
-      return FAILED;
-    }
-    if (!hasCompleteFileSnapshot(upload, details, missingExisting)) {
-      return WAITING_PU;
-    }
-    boolean hasWarning = false;
-    for (UploadDetails detail : details) {
-      if (detail.getStatus() != IngestionFlowFileStatus.COMPLETED
-        && detail.getStatus() != IngestionFlowFileStatus.WARNING) {
-        return WAITING_PU;
-      }
-
-      long total = detail.getNumTotalRows();
-      long accepted = detail.getNumCorrectlyImportedRows();
-      if (total > 0 && accepted == 0) {
-        return FAILED;
-      }
-      if (detail.getStatus() == IngestionFlowFileStatus.WARNING || accepted < total) {
-        hasWarning = true;
-      }
-    }
-    return hasWarning ? WARNING : COMPLETED;
-  }
-
-  private boolean hasPuFailure(Uploads upload, List<UploadDetails> details) {
-    return upload.getStatus() == UploadsStatusEnum.ERROR
-      || (upload.getStatus() == UploadsStatusEnum.COMPLETED
-        && details.stream().anyMatch(detail -> detail.getStatus() == IngestionFlowFileStatus.ERROR));
-  }
-
-  private boolean hasCompleteFileSnapshot(Uploads upload, List<UploadDetails> details, boolean missingExisting) {
-    Integer expected = upload.getNumTotalFiles();
-    Integer processed = upload.getNumCorrectlyProcessedFiles();
-    return upload.getStatus() == UploadsStatusEnum.COMPLETED && !details.isEmpty()
-      && !missingExisting && (expected == null || details.size() == expected)
-      && (processed == null || details.size() == processed);
-  }
-
-  private String puError(Uploads upload, List<UploadDetails> details) {
-    if (StringUtils.hasText(upload.getErrorDescription())) {
-      return upload.getErrorDescription();
-    }
-    return details.stream().filter(detail -> detail.getStatus() == IngestionFlowFileStatus.ERROR)
-      .map(UploadDetails::getErrorDescription).filter(StringUtils::hasText).findFirst()
-      .orElse("PU processing failed or rejected all rows for upload " + upload.getUploadId());
-  }
 }
