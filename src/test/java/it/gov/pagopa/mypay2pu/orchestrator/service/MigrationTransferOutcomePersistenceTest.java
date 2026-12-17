@@ -225,10 +225,10 @@ class MigrationTransferOutcomePersistenceTest {
 
     UploadDetails firstTerminal = new UploadDetails().uploadId(42L).uploadDetailId(91L)
       .fileName(first.getFileName()).fileSize(1L).status(IngestionFlowFileStatus.WARNING)
-      .numCorrectlyImportedRows(8L);
+      .numTotalRows(10L).numCorrectlyImportedRows(8L);
     UploadDetails secondTerminal = new UploadDetails().uploadId(42L).uploadDetailId(92L)
       .fileName(second.getFileName()).fileSize(2L).status(IngestionFlowFileStatus.COMPLETED)
-      .numCorrectlyImportedRows(5L);
+      .numTotalRows(5L).numCorrectlyImportedRows(5L);
     Uploads completed = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED)
       .numTotalFiles(2).numCorrectlyProcessedFiles(2);
 
@@ -243,9 +243,9 @@ class MigrationTransferOutcomePersistenceTest {
     assertEquals(MigrationFileExecutionStatus.WARNING, fileRepository.findById(fileId).orElseThrow().getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL, finalized.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, secondFinalized.getStatus());
-    assertNull(finalized.getNumTotalRows());
+    assertEquals(10L, finalized.getNumTotalRows());
     assertEquals(8L, finalized.getNumCorrectlyImportedRows());
-    assertNull(secondFinalized.getNumTotalRows());
+    assertEquals(5L, secondFinalized.getNumTotalRows());
     assertEquals(5L, secondFinalized.getNumCorrectlyImportedRows());
     assertNull(finalized.getErrorDescription());
     assertNull(finalized.getDiscardFileName());

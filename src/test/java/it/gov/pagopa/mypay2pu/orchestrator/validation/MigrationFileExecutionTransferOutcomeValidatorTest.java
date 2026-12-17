@@ -98,6 +98,28 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
   }
 
   @ParameterizedTest
+  @MethodSource("invalidFinalDetailCounts")
+  void givenInvalidFinalCountsWhenValidateFinalDetailCountsThenRejectsTransferOutcome(UploadDetails detail) {
+    List<UploadDetails> details = List.of(detail);
+    InvalidValueException failure = assertThrows(
+      InvalidValueException.class,
+      () -> validator.validateFinalDetailCounts(details)
+    );
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
+  }
+
+  static Stream<UploadDetails> invalidFinalDetailCounts() {
+    return Stream.of(
+      puDetail().status(IngestionFlowFileStatus.COMPLETED).numTotalRows(null),
+      puDetail().status(IngestionFlowFileStatus.WARNING).numCorrectlyImportedRows(null),
+      puDetail().status(IngestionFlowFileStatus.COMPLETED).numTotalRows(-1L),
+      puDetail().status(IngestionFlowFileStatus.WARNING).numCorrectlyImportedRows(-1L),
+      puDetail().status(IngestionFlowFileStatus.COMPLETED).numTotalRows(1L).numCorrectlyImportedRows(2L)
+    );
+  }
+
+  @ParameterizedTest
   @MethodSource("regressingUploadStatuses")
   void givenRegressingUploadWhenValidateRecordTransferOutcomeThenRejectsWithoutMutation(
     UploadsStatusEnum current, UploadsStatusEnum incoming

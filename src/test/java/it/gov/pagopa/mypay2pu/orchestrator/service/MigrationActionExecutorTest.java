@@ -8,9 +8,12 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionRepository;
+import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
@@ -47,18 +50,25 @@ class MigrationActionExecutorTest {
   private MigrationExecutionRepository migrationExecutionRepositoryMock;
   @Mock
   private MigrationFileExecutionRepository migrationFileExecutionRepositoryMock;
+  @Mock
+  private MigrationFileExecutionDetailRepository migrationFileExecutionDetailRepositoryMock;
 
   private MigrationActionExecutor executor;
 
   @BeforeEach
   void setUp() {
     executor = new MigrationActionExecutor(migrationFacadeServiceMock, migrationExecutionRepositoryMock,
-      migrationFileExecutionRepositoryMock, new MigrationStatusResolver());
+      migrationFileExecutionRepositoryMock, migrationFileExecutionDetailRepositoryMock, new MigrationStatusResolver());
   }
 
   @AfterEach
   void verifyMocks() {
-    verifyNoMoreInteractions(migrationFacadeServiceMock, migrationExecutionRepositoryMock, migrationFileExecutionRepositoryMock);
+    verifyNoMoreInteractions(
+      migrationFacadeServiceMock,
+      migrationExecutionRepositoryMock,
+      migrationFileExecutionRepositoryMock,
+      migrationFileExecutionDetailRepositoryMock
+    );
   }
 
   @ParameterizedTest
@@ -316,6 +326,41 @@ class MigrationActionExecutorTest {
   }
 
   @Test
+  void givenAggregatedFileWarningWithFullyRejectedDetailWhenExecuteThenRecalculatesFileAndMigrationAsFailed() {
+    MigrationExecution execution = transferOutcomeExecution();
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
+    UUID fileExecutionId = UUID.randomUUID();
+    MigrationFileExecution file = MigrationFileExecution.builder()
+      .id(fileExecutionId)
+      .fileType(MigrationFileType.ORGANIZATIONS)
+      .status(MigrationFileExecutionStatus.WARNING)
+      .uploadStatus(it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum.COMPLETED)
+      .build();
+    List<MigrationFileExecutionDetail> details = List.of(
+      detail(fileExecutionId, MigrationFileExecutionDetailStatus.COMPLETED, 1L, 1L),
+      detail(fileExecutionId, MigrationFileExecutionDetailStatus.COMPLETED, 100L, 0L)
+    );
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(file));
+    when(migrationFileExecutionDetailRepositoryMock.findAllByMigrationFileExecutionIdIn(List.of(fileExecutionId)))
+      .thenReturn(details);
+    when(migrationExecutionRepositoryMock.save(execution)).thenReturn(execution);
+
+    assertThrows(ConflictException.class, () -> executor.execute(request, execution));
+
+    assertEquals(MigrationFileExecutionStatus.FAILED, file.getStatus());
+    assertEquals(MigrationExecutionStatus.FAILED, execution.getStatus());
+    assertEquals(0, execution.getFileTypeCountCompleted());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationFileExecutionRepositoryMock, times(2))
+      .findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    verify(migrationFileExecutionRepositoryMock).saveAll(List.of(file));
+    verify(migrationFileExecutionDetailRepositoryMock)
+      .findAllByMigrationFileExecutionIdIn(List.of(fileExecutionId));
+    verify(migrationExecutionRepositoryMock).save(execution);
+  }
+
+  @Test
   void givenIncompleteTransferOutcomeWhenExecuteThenNeverMarksMigrationCompleted() {
     MigrationExecution execution = transferOutcomeExecution();
     MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
@@ -360,6 +405,20 @@ class MigrationActionExecutorTest {
 
   private MigrationFileExecution transferOutcomeFile(MigrationFileExecutionStatus status) {
     return MigrationFileExecution.builder().fileType(MigrationFileType.ORGANIZATIONS).status(status).build();
+  }
+
+  private MigrationFileExecutionDetail detail(
+    UUID fileExecutionId,
+    MigrationFileExecutionDetailStatus status,
+    Long total,
+    Long accepted
+  ) {
+    return MigrationFileExecutionDetail.builder()
+      .migrationFileExecutionId(fileExecutionId)
+      .status(status)
+      .numTotalRows(total)
+      .numCorrectlyImportedRows(accepted)
+      .build();
   }
 
   private MigrationExecution execution(MigrationAction action) {

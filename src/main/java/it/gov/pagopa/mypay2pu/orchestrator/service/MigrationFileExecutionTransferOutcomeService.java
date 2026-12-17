@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -71,12 +70,15 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail =
       correlateDetails(snapshot, existing, file.getFileType());
     boolean missingExisting = snapshot.size() != existing.size();
-    MigrationFileExecutionStatus target = resolveOutcome(upload, snapshot, missingExisting);
-
     if (isCompleted) {
-      validator.validateTerminalReplay(file, upload, target, !missingExisting);
+      validator.validateTerminalReplay(file, upload, file.getStatus(), !missingExisting);
       return file;
     }
+
+    if (hasCompleteFileSnapshot(upload, snapshot, missingExisting)) {
+      validator.validateFinalDetailCounts(snapshot);
+    }
+    MigrationFileExecutionStatus target = resolveOutcome(upload, snapshot, missingExisting);
 
     validator.validateRecordTransferOutcome(file, upload);
     snapshot.forEach(detail -> {
@@ -262,22 +264,23 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     if (!hasCompleteFileSnapshot(upload, details, missingExisting)) {
       return WAITING_PU;
     }
-    long total = 0;
-    long accepted = 0;
+    boolean hasWarning = false;
     for (UploadDetails detail : details) {
-      long detailTotal = Objects.requireNonNullElse(detail.getNumTotalRows(), 0L);
-      long detailAccepted = Objects.requireNonNullElse(detail.getNumCorrectlyImportedRows(), 0L);
       if (detail.getStatus() != IngestionFlowFileStatus.COMPLETED
         && detail.getStatus() != IngestionFlowFileStatus.WARNING) {
         return WAITING_PU;
       }
-      total += detailTotal;
-      accepted += detailAccepted;
+
+      long total = detail.getNumTotalRows();
+      long accepted = detail.getNumCorrectlyImportedRows();
+      if (total > 0 && accepted == 0) {
+        return FAILED;
+      }
+      if (detail.getStatus() == IngestionFlowFileStatus.WARNING || accepted < total) {
+        hasWarning = true;
+      }
     }
-    if (accepted == total) {
-      return COMPLETED;
-    }
-    return accepted == 0 ? FAILED : WARNING;
+    return hasWarning ? WARNING : COMPLETED;
   }
 
   private boolean hasPuFailure(Uploads upload, List<UploadDetails> details) {

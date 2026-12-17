@@ -130,14 +130,23 @@ public class MigrationStatusMapper {
   }
 
   private MigrationExecutionStatus exportPhaseStatus(MigrationExecution execution, List<MigrationFileExecution> files) {
-    if (files.stream().anyMatch(file -> exportStatus(file) == MigrationFileExecutionStatus.FAILED)) {
-      return MigrationExecutionStatus.FAILED;
-    }
-    if (migrationStatusResolver.hasAllSelectedFiles(execution, files)
+    boolean allSelectedFilesPresent = migrationStatusResolver.hasAllSelectedFiles(execution, files);
+    if (allSelectedFilesPresent
       && files.stream().allMatch(file -> exportStatus(file) == MigrationFileExecutionStatus.EXPORTED)) {
       return MigrationExecutionStatus.COMPLETED;
     }
-    return execution.getStatus() == MigrationExecutionStatus.FAILED
+    if (execution.getStatus() == MigrationExecutionStatus.FAILED) {
+      return MigrationExecutionStatus.FAILED;
+    }
+    if (!allSelectedFilesPresent) {
+      return MigrationExecutionStatus.RUNNING;
+    }
+    boolean allExportsTerminal = files.stream().allMatch(file -> {
+      MigrationFileExecutionStatus status = exportStatus(file);
+      return status == MigrationFileExecutionStatus.EXPORTED || status == MigrationFileExecutionStatus.FAILED;
+    });
+    return allExportsTerminal && files.stream()
+      .anyMatch(file -> exportStatus(file) == MigrationFileExecutionStatus.FAILED)
       ? MigrationExecutionStatus.FAILED : MigrationExecutionStatus.RUNNING;
   }
 
