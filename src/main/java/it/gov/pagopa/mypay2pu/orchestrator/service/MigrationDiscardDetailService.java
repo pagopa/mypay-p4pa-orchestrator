@@ -38,7 +38,7 @@ public class MigrationDiscardDetailService {
    * Finds PARTIAL details for a source execution in creation order.
    *
    * <p>FAILED details are excluded. A PARTIAL detail without the metadata required to locate
-   * its discard file is an error, not an empty result.
+   * its discard file or with an IPA absent from its file name is an error, not an empty result.
    */
   public List<MigrationFileExecutionDetail> findDiscardDetails(MigrationFileExecution file) {
     validateSource(file);
@@ -60,6 +60,10 @@ public class MigrationDiscardDetailService {
     if (!StringUtils.hasText(detail.getDiscardFileName())) {
       throw new NotFoundException("MIGRATION_DISCARD_FILE_NOT_FOUND",
         "Missing discard reference for detail %s".formatted(detail.getId()));
+    }
+    if (!StringUtils.hasText(detail.getIpaCode()) || !detail.getDiscardFileName().contains(detail.getIpaCode())) {
+      throw new InvalidValueException("MIGRATION_DISCARD_FILE_INVALID_REFERENCE",
+        "Discard file name does not contain a valid IPA for detail %s".formatted(detail.getId()));
     }
   }
 }

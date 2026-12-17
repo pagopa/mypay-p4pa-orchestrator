@@ -4,7 +4,6 @@ import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.ExtractionPollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.ExtractorService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
-import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
@@ -20,7 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import org.springframework.util.StringUtils;
 
 /** Exports each discard file separately using its type-specific CSV reader. */
 public abstract class AbstractMigrationExportRejectOnlyOperation extends AbstractMigrationExportOperation
@@ -81,11 +79,4 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
 
   /** Reads the identifiers for this file type from a reject CSV. */
   protected abstract RejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv);
-
-  /** Ensures a CSV row belongs to the selected IPA. */
-  protected final void validateRejectIpaCode(String ipaCode, String rowIpa) {
-    if (!StringUtils.hasText(rowIpa) || !ipaCode.equals(rowIpa.trim())) {
-      throw new InvalidValueException("INVALID_REJECT_IPA", "Reject CSV IPA does not match " + ipaCode);
-    }
-  }
 }

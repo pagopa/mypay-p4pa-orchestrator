@@ -36,6 +36,7 @@ public class MigrationFileExecutionDetail extends BaseEntity {
   private Long fileSize;
   private String errorDescription;
   private String discardFileName;
+  private String sourceFileName;
   private Long numTotalRows;
   private Long numCorrectlyImportedRows;
 }
