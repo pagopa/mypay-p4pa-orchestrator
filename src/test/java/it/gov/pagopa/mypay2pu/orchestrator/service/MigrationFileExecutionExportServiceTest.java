@@ -37,6 +37,7 @@ import static org.mockito.Mockito.when;
 class MigrationFileExecutionExportServiceTest {
 
   private static final UUID MIGRATION_ID = UUID.randomUUID();
+  private static final UUID FILE_EXECUTION_ID = UUID.randomUUID();
   private static final MigrationFileType FILE_TYPE = MigrationFileType.ORGANIZATIONS;
   private static final LocalDateTime STARTED_AT = LocalDateTime.of(2026, Month.OCTOBER, 27, 16, 0);
   private static final LocalDateTime COMPLETED_AT = LocalDateTime.of(2026, Month.OCTOBER, 27, 16, 30);
@@ -73,30 +74,30 @@ class MigrationFileExecutionExportServiceTest {
     execution.setExtractionId("extractor-123");
     execution.setFilePath("archive/organizations.zip");
     execution.setExtractionCompletedAt(COMPLETED_AT);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
-    assertThrows(ConflictException.class, () -> service.markExporting(MIGRATION_ID, FILE_TYPE, STARTED_AT));
+    assertThrows(ConflictException.class, () -> service.markExporting(FILE_EXECUTION_ID, STARTED_AT));
 
     assertEquals(MigrationFileExecutionStatus.EXPORTED, execution.getStatus());
     assertEquals("extractor-123", execution.getExtractionId());
     assertEquals("archive/organizations.zip", execution.getFilePath());
     assertEquals(COMPLETED_AT, execution.getExtractionCompletedAt());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenExportingExecutionWhenRecordExtractionAcceptedThenKeepsExportingStatus() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
-    MigrationFileExecution result = service.recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, "extractor-123");
+    MigrationFileExecution result = service.recordExtractionAccepted(FILE_EXECUTION_ID, "extractor-123");
 
     assertEquals(MigrationFileExecutionStatus.EXPORTING, result.getStatus());
     assertEquals("extractor-123", result.getExtractionId());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
@@ -145,7 +146,7 @@ class MigrationFileExecutionExportServiceTest {
     execution.setUploadErrorMsg("Previous upload failure");
     execution.setUploadStartedAt(STARTED_AT);
     execution.setUploadCompletedAt(COMPLETED_AT);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
     List<MigrationFileExecutionDetail> expectedDetails = List.of(MigrationFileExecutionDetail.builder()
@@ -158,10 +159,10 @@ class MigrationFileExecutionExportServiceTest {
     when(detailMapperMock.toMigrationFileExecutionDetails(execution.getId(), ARCHIVES))
       .thenReturn(expectedDetails);
 
-    MigrationFileExecution exporting = service.markExporting(MIGRATION_ID, FILE_TYPE, STARTED_AT);
-    MigrationFileExecution accepted = service.recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, "extractor-123");
+    MigrationFileExecution exporting = service.markExporting(FILE_EXECUTION_ID, STARTED_AT);
+    MigrationFileExecution accepted = service.recordExtractionAccepted(FILE_EXECUTION_ID, "extractor-123");
     MigrationFileExecution exported = service.markExported(
-      MIGRATION_ID, FILE_TYPE, ARCHIVES, COMPLETED_AT
+      FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT
     );
 
     assertSame(execution, exporting);
@@ -177,7 +178,7 @@ class MigrationFileExecutionExportServiceTest {
     assertEquals("Previous upload failure", exported.getUploadErrorMsg());
     assertEquals(STARTED_AT, exported.getUploadStartedAt());
     assertEquals(COMPLETED_AT, exported.getUploadCompletedAt());
-    verify(migrationFileExecutionRepositoryMock, times(3)).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock, times(3)).findById(FILE_EXECUTION_ID);
     verify(migrationFileExecutionRepositoryMock, times(3)).save(execution);
     verify(detailMapperMock).toMigrationFileExecutionDetails(execution.getId(), ARCHIVES);
     verify(detailRepositoryMock).saveAll(expectedDetails);
@@ -187,29 +188,29 @@ class MigrationFileExecutionExportServiceTest {
   void givenPendingFileExecutionWithExtractionIdWhenMarkExportingThenRejectsTransition() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.PENDING);
     execution.setExtractionId("extractor-123");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExporting(MIGRATION_ID, FILE_TYPE, STARTED_AT)
+      () -> service.markExporting(FILE_EXECUTION_ID, STARTED_AT)
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenExportingFileExecutionWhenRecordExtractionAcceptedThenKeepsSameExtractionId() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
     execution.setExtractionId("extractor-123");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
-    MigrationFileExecution result = service.recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, "extractor-123");
+    MigrationFileExecution result = service.recordExtractionAccepted(FILE_EXECUTION_ID, "extractor-123");
 
     assertSame(execution, result);
     assertEquals("extractor-123", result.getExtractionId());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
@@ -217,21 +218,21 @@ class MigrationFileExecutionExportServiceTest {
   void givenExportingFileExecutionWithExtractionIdWhenRecordExtractionAcceptedThenRejectsDifferentId() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
     execution.setExtractionId("extractor-123");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, "extractor-456")
+      () -> service.recordExtractionAccepted(FILE_EXECUTION_ID, "extractor-456")
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenNullExtractionIdWhenRecordExtractionAcceptedThenRejectsBeforeRepositoryLookup() {
     assertThrows(
       InvalidValueException.class,
-      () -> service.recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, null)
+      () -> service.recordExtractionAccepted(FILE_EXECUTION_ID, null)
     );
   }
 
@@ -240,18 +241,18 @@ class MigrationFileExecutionExportServiceTest {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTED);
     execution.setFilePath("archive/organizations.zip");
     execution.setExtractionCompletedAt(COMPLETED_AT);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
     MigrationFileExecution result = service.markExported(
-      MIGRATION_ID, FILE_TYPE, ARCHIVES, COMPLETED_AT
+      FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT
     );
 
     assertSame(execution, result);
     assertEquals("archive/organizations.zip", result.getFilePath());
     assertEquals(COMPLETED_AT, result.getExtractionCompletedAt());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
@@ -260,14 +261,14 @@ class MigrationFileExecutionExportServiceTest {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTED);
     execution.setFilePath("archive/previous.zip");
     execution.setExtractionCompletedAt(COMPLETED_AT);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExported(MIGRATION_ID, FILE_TYPE, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
@@ -275,57 +276,57 @@ class MigrationFileExecutionExportServiceTest {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTED);
     execution.setFilePath("archive/organizations.zip");
     execution.setExtractionCompletedAt(STARTED_AT);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExported(MIGRATION_ID, FILE_TYPE, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenExportingFileExecutionWithoutExtractionIdWhenMarkExportedThenRejectsTransition() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExported(MIGRATION_ID, FILE_TYPE, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenExportingFileExecutionWithBlankExtractionIdWhenMarkExportedThenRejectsTransition() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
     execution.setExtractionId(" ");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExported(MIGRATION_ID, FILE_TYPE, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenAcceptedExtractionWhenMarkExtractionFailedThenPersistsFailureDetails() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
     execution.setExtractionId("extractor-123");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
-    MigrationFileExecution result = service.markExtractionFailed(MIGRATION_ID, FILE_TYPE, "EXTRACTOR_ERROR", "Extraction failed");
+    MigrationFileExecution result = service.markExtractionFailed(FILE_EXECUTION_ID, "EXTRACTOR_ERROR", "Extraction failed");
 
     assertEquals(MigrationFileExecutionStatus.FAILED, result.getStatus());
     assertEquals("EXTRACTOR_ERROR", result.getExtractionErrorCode());
     assertEquals("Extraction failed", result.getExtractionErrorMsg());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
@@ -334,35 +335,35 @@ class MigrationFileExecutionExportServiceTest {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.FAILED);
     execution.setExtractionErrorCode("EXTRACTOR_ERROR");
     execution.setExtractionErrorMsg("Extraction failed");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
     MigrationFileExecution result = service.markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, "EXTRACTOR_ERROR", "Extraction failed"
+      FILE_EXECUTION_ID, "EXTRACTOR_ERROR", "Extraction failed"
     );
 
     assertSame(execution, result);
     assertEquals(MigrationFileExecutionStatus.FAILED, result.getStatus());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
   @Test
   void givenPendingFileExecutionWhenMarkExtractionFailedThenPersistsFailureDetails() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.PENDING);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
     MigrationFileExecution result = service.markExtractionFailed(
-      MIGRATION_ID, FILE_TYPE, "EXTRACTOR_ERROR", "Extraction failed"
+      FILE_EXECUTION_ID, "EXTRACTOR_ERROR", "Extraction failed"
     );
 
     assertEquals(MigrationFileExecutionStatus.FAILED, result.getStatus());
     assertEquals("EXTRACTOR_ERROR", result.getExtractionErrorCode());
     assertEquals("Extraction failed", result.getExtractionErrorMsg());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
@@ -371,14 +372,14 @@ class MigrationFileExecutionExportServiceTest {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.FAILED);
     execution.setExtractionErrorCode("PREVIOUS_ERROR");
     execution.setExtractionErrorMsg("Extraction failed");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExtractionFailed(MIGRATION_ID, FILE_TYPE, "EXTRACTOR_ERROR", "Extraction failed")
+      () -> service.markExtractionFailed(FILE_EXECUTION_ID, "EXTRACTOR_ERROR", "Extraction failed")
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
@@ -386,60 +387,60 @@ class MigrationFileExecutionExportServiceTest {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.FAILED);
     execution.setExtractionErrorCode("EXTRACTOR_ERROR");
     execution.setExtractionErrorMsg("Previous message");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExtractionFailed(MIGRATION_ID, FILE_TYPE, "EXTRACTOR_ERROR", "Extraction failed")
+      () -> service.markExtractionFailed(FILE_EXECUTION_ID, "EXTRACTOR_ERROR", "Extraction failed")
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenExportedFileExecutionWhenMarkExtractionFailedThenRejectsInvalidTransition() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTED);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExtractionFailed(MIGRATION_ID, FILE_TYPE, "EXTRACTOR_ERROR", "Extraction failed")
+      () -> service.markExtractionFailed(FILE_EXECUTION_ID, "EXTRACTOR_ERROR", "Extraction failed")
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenExportingFileExecutionWhenMarkExportingThenRejectsInvalidStatus() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExporting(MIGRATION_ID, FILE_TYPE, STARTED_AT)
+      () -> service.markExporting(FILE_EXECUTION_ID, STARTED_AT)
     );
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenMissingFileExecutionWhenMarkExportingThenThrowsNotFoundException() {
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.empty());
 
     NotFoundException exception = assertThrows(
       NotFoundException.class,
-      () -> service.markExporting(MIGRATION_ID, FILE_TYPE, STARTED_AT)
+      () -> service.markExporting(FILE_EXECUTION_ID, STARTED_AT)
     );
     assertEquals("MIGRATION_FILE_EXECUTION_NOT_FOUND", exception.getCode());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
 
   @Test
   void givenBlankExtractionIdWhenRecordExtractionAcceptedThenRejectsBeforeRepositoryLookup() {
     assertThrows(
       InvalidValueException.class,
-      () -> service.recordExtractionAccepted(MIGRATION_ID, FILE_TYPE, " ")
+      () -> service.recordExtractionAccepted(FILE_EXECUTION_ID, " ")
     );
   }
 
@@ -447,7 +448,7 @@ class MigrationFileExecutionExportServiceTest {
   void givenNullArchivesWhenMarkExportedThenRejectsBeforeRepositoryLookup() {
     InvalidValueException exception = assertThrows(
       InvalidValueException.class,
-      () -> service.markExported(MIGRATION_ID, FILE_TYPE, null, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, null, COMPLETED_AT)
     );
 
     assertEquals("EXTRACTOR_INVALID_FILE_DETAILS", exception.getCode());
@@ -457,7 +458,7 @@ class MigrationFileExecutionExportServiceTest {
   void givenDeclaredFilesWithoutArchiveAccessWhenMarkExportedThenPersistsDetailsWithZeroSize() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
     execution.setExtractionId("extractor-123");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
     List<MigrationFileExecutionDetail> expectedDetails = List.of(MigrationFileExecutionDetail.builder()
@@ -472,12 +473,12 @@ class MigrationFileExecutionExportServiceTest {
       detailRepositoryMock, new MigrationFileExecutionDetailMapper()
     );
 
-    MigrationFileExecution result = exportService.markExported(MIGRATION_ID, FILE_TYPE, ARCHIVES, COMPLETED_AT);
+    MigrationFileExecution result = exportService.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT);
 
     assertEquals(MigrationFileExecutionStatus.EXPORTED, result.getStatus());
     assertEquals("archive/organizations.zip", result.getFilePath());
     assertEquals(COMPLETED_AT, result.getExtractionCompletedAt());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
     verify(detailRepositoryMock).saveAll(expectedDetails);
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
@@ -486,25 +487,25 @@ class MigrationFileExecutionExportServiceTest {
   void givenInvalidFileMetadataWhenMarkExportedThenDoesNotPersistDetailsOrCompletion() {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
     execution.setExtractionId("extractor-123");
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
     InvalidValueException failure = new InvalidValueException("EXTRACTOR_INVALID_FILE_DETAILS", "Invalid file metadata");
     when(detailMapperMock.toMigrationFileExecutionDetails(execution.getId(), ARCHIVES)).thenThrow(failure);
 
     InvalidValueException result = assertThrows(
       InvalidValueException.class,
-      () -> service.markExported(MIGRATION_ID, FILE_TYPE, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
     );
 
     assertSame(failure, result);
     assertEquals(MigrationFileExecutionStatus.EXPORTING, execution.getStatus());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
     verify(detailMapperMock).toMigrationFileExecutionDetails(execution.getId(), ARCHIVES);
   }
 
   private MigrationFileExecution newMigrationFileExecution(MigrationFileExecutionStatus status) {
     return MigrationFileExecution.builder()
-      .id(UUID.randomUUID())
+      .id(FILE_EXECUTION_ID)
       .migrationId(MIGRATION_ID)
       .fileType(FILE_TYPE)
       .status(status)

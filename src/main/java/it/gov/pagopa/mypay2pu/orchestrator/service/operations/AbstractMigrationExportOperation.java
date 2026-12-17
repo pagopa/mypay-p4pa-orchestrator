@@ -57,9 +57,7 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
    * @return the migration file type
    */
   @Override
-  public final MigrationFileType getMigrationFileType() {
-    return fileType;
-  }
+  public final MigrationFileType getMigrationFileType() { return fileType; }
 
   /**
    * Starts or resumes extraction and persists its outcome.
@@ -75,7 +73,10 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
   @Override
   public void execute(MigrationRequestDto request) {
     UUID migrationId = request.getMigrationId();
-    MigrationFileExecution fileExecution = migrationFileExecutionExportService.ensurePending(migrationId, fileType);
+    MigrationFileExecution fileExecution = request.getOrchestrationMode() == OrchestrationMode.REJECTS_ONLY
+      ? migrationFileExecutionExportService.createPending(migrationId, fileType)
+      : migrationFileExecutionExportService.ensurePending(migrationId, fileType);
+
     String extractionId = prepareExtraction(request, fileExecution);
     if (extractionId == null) {
       return;
@@ -84,13 +85,12 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
     try {
       ExtractionStatusResponse completed = waitForCompletion(extractionId);
       migrationFileExecutionExportService.markExported(
-        migrationId,
-        fileType,
+        fileExecution.getId(),
         completed.getArchiveFiles(),
         completed.getUpdatedAt().toLocalDateTime()
       );
     } catch (RuntimeException failure) {
-      markFailed(migrationId, EXTRACTOR_ERROR, failure.getMessage(), failure);
+      markFailed(fileExecution.getId(), EXTRACTOR_ERROR, failure.getMessage(), failure);
       throw failure;
     }
   }
@@ -111,7 +111,7 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
         "Extraction for migration %s and file type %s is already FAILED".formatted(migrationId, fileType)
       );
       case EXPORTING -> resumeAcceptedExtraction(migrationId, fileExecution);
-      case PENDING -> submitExtraction(request);
+      case PENDING -> submitExtraction(request, fileExecution.getId());
       default -> throw new IllegalStateException(
         "Cannot export migration %s and file type %s from status %s"
           .formatted(migrationId, fileType, fileExecution.getStatus())
@@ -145,37 +145,38 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
    * recorded against the file execution when possible and propagated to the caller.
    *
    * @param request migration request containing the migration ID and IPA codes
+   * @param fileExecutionId file execution identifier
    * @return the accepted extraction ID
    */
-  private String submitExtraction(MigrationRequestDto request) {
-    UUID migrationId = request.getMigrationId();
-    migrationFileExecutionExportService.markExporting(migrationId, fileType, LocalDateTime.now(ZONEID));
+  private String submitExtraction(MigrationRequestDto request, UUID fileExecutionId) {
+    migrationFileExecutionExportService.markExporting(fileExecutionId, LocalDateTime.now(ZONEID));
     try {
-      OrchestrationMode mode = request.getOrchestrationMode();
-      ExtractionFilters filters = null;
-      OffsetDateTime lastExtractionDate = null;
-      if (mode != OrchestrationMode.REJECTS_ONLY) {
-        PeriodDto period = Objects.requireNonNull(request.getPeriod(), "Resolved extraction period is required");
-        filters = new ExtractionFilters(period.getFromDate(), period.getToDate(), null);
-        lastExtractionDate = mode == OrchestrationMode.DELTA ? period.getFromDate() : null;
-      }
-      ExtractionAcceptedResponse accepted = extractorService.createExtraction(
-        new ExtractionRequest(
-          request.getIpaCodes(),
-          fileType,
-          lastExtractionDate,
-          filters
-        )
-      );
+      ExtractionAcceptedResponse accepted = extractorService.createExtraction(buildExtractionRequest(request));
       if (accepted == null || accepted.getExtractionId().isBlank()) {
         throw new IllegalStateException("Extractor returned an invalid accepted extraction ID");
       }
-      migrationFileExecutionExportService.recordExtractionAccepted(migrationId, fileType, accepted.getExtractionId());
+      migrationFileExecutionExportService.recordExtractionAccepted(fileExecutionId, accepted.getExtractionId());
       return accepted.getExtractionId();
     } catch (RuntimeException failure) {
-      markFailed(migrationId, EXTRACTOR_ERROR, failure.getMessage(), failure);
+      markFailed(fileExecutionId, EXTRACTOR_ERROR, failure.getMessage(), failure);
       throw failure;
     }
+  }
+
+  private ExtractionRequest buildExtractionRequest(MigrationRequestDto request) {
+    OrchestrationMode mode = request.getOrchestrationMode();
+    PeriodDto period = request.getPeriod();
+    OffsetDateTime fromDate = period == null ? null : period.getFromDate();
+    OffsetDateTime toDate = period == null ? null : period.getToDate();
+    OffsetDateTime lastExtractionDate = mode == OrchestrationMode.DELTA ? fromDate : null;
+    String logicalKey = mode == OrchestrationMode.REJECTS_ONLY ? request.getLogicalKey() : null;
+    ExtractionFilters filters = new ExtractionFilters(fromDate, toDate, logicalKey);
+    return new ExtractionRequest(
+      Objects.requireNonNull(request.getIpaCodes(), "IPA codes are required"),
+      fileType,
+      lastExtractionDate,
+      filters
+    );
   }
 
   /**
@@ -238,19 +239,18 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
    * <p>If persistence fails, the persistence exception is added as a suppressed exception to
    * the original failure, which the caller remains responsible for propagating.
    *
-   * @param migrationId migration identifier
+   * @param fileExecutionId file execution identifier
    * @param errorCode extraction error code to persist
    * @param errorMessage failure message, or blank to use the exception class name
    * @param originalFailure exception to which a persistence failure is attached
    */
-  private void markFailed(UUID migrationId,
+  private void markFailed(UUID fileExecutionId,
                           String errorCode,
                           String errorMessage,
                           RuntimeException originalFailure) {
     try {
       migrationFileExecutionExportService.markExtractionFailed(
-        migrationId,
-        fileType,
+        fileExecutionId,
         errorCode,
         errorMessage == null || errorMessage.isBlank() ? originalFailure.getClass().getSimpleName() : errorMessage
       );

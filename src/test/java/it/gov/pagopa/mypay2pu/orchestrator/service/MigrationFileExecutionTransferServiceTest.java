@@ -64,6 +64,22 @@ class MigrationFileExecutionTransferServiceTest {
   }
 
   @Test
+  void givenMultipleExecutionsWhenFindRequiredByMigrationIdAndFileTypeThenReturnsAll() {
+    List<MigrationFileExecution> executions = List.of(
+      fileExecution(MigrationFileExecutionStatus.EXPORTED),
+      fileExecution(MigrationFileExecutionStatus.EXPORTED)
+    );
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      MIGRATION_ID, FILE_TYPE
+    )).thenReturn(executions);
+
+    assertEquals(executions, service.findRequiredByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE));
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      MIGRATION_ID, FILE_TYPE
+    );
+  }
+
+  @Test
   void givenExportedExecutionWhenMarkTransferringThenAtomicallyClaimsIt() {
     MigrationFileExecution execution = fileExecution(MigrationFileExecutionStatus.EXPORTED);
     List<MigrationFileExecutionDetail> details = fileDetails(
@@ -71,15 +87,14 @@ class MigrationFileExecutionTransferServiceTest {
     );
     when(migrationFileExecutionDetailRepositoryMock.findAllByMigrationFileExecutionId(execution.getId()))
       .thenReturn(details);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(execution.getId()))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.claimTransfer(
-      MIGRATION_ID,
-      FILE_TYPE,
+      execution.getId(),
       STARTED_AT
     )).thenReturn(1);
 
-    MigrationFileExecution result = service.markTransferring(MIGRATION_ID, FILE_TYPE, STARTED_AT);
+    MigrationFileExecution result = service.markTransferring(execution.getId(), STARTED_AT);
 
     assertSame(execution, result);
     assertEquals(MigrationFileExecutionStatus.TRANSFERING, result.getStatus());
@@ -87,10 +102,9 @@ class MigrationFileExecutionTransferServiceTest {
     verify(migrationFileExecutionDetailRepositoryMock).findAllByMigrationFileExecutionId(execution.getId());
     details.forEach(detail -> assertEquals(MigrationFileExecutionDetailStatus.TRANSFERING, detail.getStatus()));
     verify(migrationFileExecutionDetailRepositoryMock).saveAll(details);
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(execution.getId());
     verify(migrationFileExecutionRepositoryMock).claimTransfer(
-      MIGRATION_ID,
-      FILE_TYPE,
+      execution.getId(),
       STARTED_AT
     );
   }
@@ -103,13 +117,12 @@ class MigrationFileExecutionTransferServiceTest {
     );
     when(migrationFileExecutionDetailRepositoryMock.findAllByMigrationFileExecutionId(execution.getId()))
       .thenReturn(details);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(execution.getId()))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
     MigrationFileExecution result = service.recordUploadAccepted(
-      MIGRATION_ID,
-      FILE_TYPE,
+      execution.getId(),
       42L,
       UploadsStatusEnum.UPLOADED,
       COMPLETED_AT
@@ -123,26 +136,30 @@ class MigrationFileExecutionTransferServiceTest {
     verify(migrationFileExecutionDetailRepositoryMock).findAllByMigrationFileExecutionId(execution.getId());
     details.forEach(detail -> assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, detail.getStatus()));
     verify(migrationFileExecutionDetailRepositoryMock).saveAll(details);
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(execution.getId());
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
   @Test
   void givenExistingExecutionWhenGetRequiredThenReturnsExecution() {
     MigrationFileExecution execution = fileExecution(MigrationFileExecutionStatus.EXPORTED);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
-      .thenReturn(Optional.of(execution));
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      MIGRATION_ID, FILE_TYPE
+    )).thenReturn(List.of(execution));
 
-    MigrationFileExecution result = service.findRequiredByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    List<MigrationFileExecution> result = service.findRequiredByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
 
-    assertSame(execution, result);
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    assertEquals(List.of(execution), result);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      MIGRATION_ID, FILE_TYPE
+    );
   }
 
   @Test
   void givenMissingExecutionWhenGetRequiredThenThrowsNotFoundException() {
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
-      .thenReturn(Optional.empty());
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      MIGRATION_ID, FILE_TYPE
+    )).thenReturn(List.of());
 
     NotFoundException exception = assertThrows(
       NotFoundException.class,
@@ -150,43 +167,45 @@ class MigrationFileExecutionTransferServiceTest {
     );
 
     assertEquals("MIGRATION_FILE_EXECUTION_NOT_FOUND", exception.getCode());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      MIGRATION_ID, FILE_TYPE
+    );
   }
 
   @Test
   void givenMissingExecutionWhenMarkTransferringThenThrowsNotFoundException() {
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    UUID fileExecutionId = UUID.randomUUID();
+    when(migrationFileExecutionRepositoryMock.findById(fileExecutionId))
       .thenReturn(Optional.empty());
 
     assertThrows(
       NotFoundException.class,
-      () -> service.markTransferring(MIGRATION_ID, FILE_TYPE, STARTED_AT)
+      () -> service.markTransferring(fileExecutionId, STARTED_AT)
     );
 
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(fileExecutionId);
   }
 
   @Test
   void givenClaimedExecutionWhenMarkTransferringThenThrowsConflictException() {
     MigrationFileExecution execution = fileExecution(MigrationFileExecutionStatus.EXPORTED);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    UUID executionId = execution.getId();
+    when(migrationFileExecutionRepositoryMock.findById(execution.getId()))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.claimTransfer(
-      MIGRATION_ID,
-      FILE_TYPE,
+      execution.getId(),
       STARTED_AT
     )).thenReturn(0);
 
     ConflictException exception = assertThrows(
       ConflictException.class,
-      () -> service.markTransferring(MIGRATION_ID, FILE_TYPE, STARTED_AT)
+      () -> service.markTransferring(executionId, STARTED_AT)
     );
 
     assertEquals("INVALID_MIGRATION_FILE_EXECUTION_TRANSITION", exception.getCode());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(execution.getId());
     verify(migrationFileExecutionRepositoryMock).claimTransfer(
-      MIGRATION_ID,
-      FILE_TYPE,
+      execution.getId(),
       STARTED_AT
     );
   }
@@ -194,14 +213,14 @@ class MigrationFileExecutionTransferServiceTest {
   @Test
   void givenInvalidAcceptedUploadWhenRecordUploadAcceptedThenDoesNotPersist() {
     MigrationFileExecution execution = fileExecution(MigrationFileExecutionStatus.TRANSFERING);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    UUID executionId = execution.getId();
+    when(migrationFileExecutionRepositoryMock.findById(execution.getId()))
       .thenReturn(Optional.of(execution));
 
     InvalidValueException exception = assertThrows(
       InvalidValueException.class,
       () -> service.recordUploadAccepted(
-        MIGRATION_ID,
-        FILE_TYPE,
+        executionId,
         0L,
         UploadsStatusEnum.UPLOADED,
         COMPLETED_AT
@@ -209,7 +228,7 @@ class MigrationFileExecutionTransferServiceTest {
     );
 
     assertEquals("INVALID_UPLOAD_ID", exception.getCode());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(execution.getId());
   }
 
   @Test
@@ -220,13 +239,12 @@ class MigrationFileExecutionTransferServiceTest {
     );
     when(migrationFileExecutionDetailRepositoryMock.findAllByMigrationFileExecutionId(execution.getId()))
       .thenReturn(details);
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    when(migrationFileExecutionRepositoryMock.findById(execution.getId()))
       .thenReturn(Optional.of(execution));
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
     MigrationFileExecution result = service.markTransferFailed(
-      MIGRATION_ID,
-      FILE_TYPE,
+      execution.getId(),
       "UPLOAD_FAILED",
       "PU rejected the upload"
     );
@@ -238,22 +256,23 @@ class MigrationFileExecutionTransferServiceTest {
     verify(migrationFileExecutionDetailRepositoryMock).findAllByMigrationFileExecutionId(execution.getId());
     details.forEach(detail -> assertEquals(MigrationFileExecutionDetailStatus.FAILED, detail.getStatus()));
     verify(migrationFileExecutionDetailRepositoryMock).saveAll(details);
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(execution.getId());
     verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
   @Test
   void givenMissingExecutionWhenMarkTransferFailedThenThrowsNotFoundException() {
-    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE))
+    UUID fileExecutionId = UUID.randomUUID();
+    when(migrationFileExecutionRepositoryMock.findById(fileExecutionId))
       .thenReturn(Optional.empty());
 
     NotFoundException exception = assertThrows(
       NotFoundException.class,
-      () -> service.markTransferFailed(MIGRATION_ID, FILE_TYPE, "UPLOAD_FAILED", "failure")
+      () -> service.markTransferFailed(fileExecutionId, "UPLOAD_FAILED", "failure")
     );
 
     assertEquals("MIGRATION_FILE_EXECUTION_NOT_FOUND", exception.getCode());
-    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(MIGRATION_ID, FILE_TYPE);
+    verify(migrationFileExecutionRepositoryMock).findById(fileExecutionId);
   }
 
   private MigrationFileExecution fileExecution(MigrationFileExecutionStatus status) {

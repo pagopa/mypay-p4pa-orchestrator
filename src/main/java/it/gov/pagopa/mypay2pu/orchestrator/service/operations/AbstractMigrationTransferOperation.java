@@ -18,6 +18,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.Resource;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -37,13 +38,11 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
   private final PuMigrationService puMigrationService;
   private final TransferOutcomeCollector transferOutcomeCollector;
 
-  protected AbstractMigrationTransferOperation(
-    MigrationFileType fileType,
-    MigrationFileExecutionTransferService transferService,
-    MigrationToolkitSharedFolderService archiveService,
-    PuMigrationService puMigrationService,
-    TransferOutcomeCollector transferOutcomeCollector
-  ) {
+  protected AbstractMigrationTransferOperation(MigrationFileType fileType,
+                                               MigrationFileExecutionTransferService transferService,
+                                               MigrationToolkitSharedFolderService archiveService,
+                                               PuMigrationService puMigrationService,
+                                               TransferOutcomeCollector transferOutcomeCollector) {
     this.fileType = Objects.requireNonNull(fileType, "fileType");
     this.transferService = Objects.requireNonNull(transferService, "transferService");
     this.archiveService = Objects.requireNonNull(archiveService, "archiveService");
@@ -52,9 +51,7 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
   }
 
   @Override
-  public final MigrationFileType getMigrationFileType() {
-    return fileType;
-  }
+  public final MigrationFileType getMigrationFileType() { return fileType; }
 
   /**
    * Uploads the exported archive once and waits for its PU outcome, resuming accepted uploads.
@@ -64,40 +61,43 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
   @Override
   public final void execute(MigrationRequestDto request) {
     UUID migrationId = request.getMigrationId();
-    MigrationFileExecution fileExecution = transferService.findRequiredByMigrationIdAndFileType(migrationId, fileType);
+    List<MigrationFileExecution> fileExecutions = transferService.findRequiredByMigrationIdAndFileType(migrationId, fileType);
 
-    MigrationFileExecutionStatus status = fileExecution.getStatus();
-    switch (status) {
-      case WAITING_PU, COMPLETED, WARNING -> transferOutcomeCollector.collect(fileExecution);
-      case TRANSFERING -> throw new ConflictException(
-        "INVALID_MIGRATION_FILE_EXECUTION_TRANSITION",
-        "Transfer for migration %s and file type %s is already in progress"
-          .formatted(migrationId, fileType)
-      );
-      case FAILED -> throw alreadyFailed(fileExecution);
-      case EXPORTED -> {
-        MigrationFileExecution acceptedFileExecution = uploadExportedFile(request, fileExecution);
-        transferOutcomeCollector.collect(acceptedFileExecution);
+    for (MigrationFileExecution fileExecution : fileExecutions) {
+      MigrationFileExecutionStatus status = fileExecution.getStatus();
+      switch (status) {
+        case WAITING_PU, COMPLETED, WARNING -> transferOutcomeCollector.collect(fileExecution);
+        case TRANSFERING -> throw new ConflictException(
+          "INVALID_MIGRATION_FILE_EXECUTION_TRANSITION",
+          "Transfer for migration %s and file type %s is already in progress"
+            .formatted(migrationId, fileType)
+        );
+        case FAILED -> throw alreadyFailed(fileExecution);
+        case EXPORTED -> {
+          MigrationFileExecution acceptedFileExecution = uploadExportedFile(request, fileExecution);
+          transferOutcomeCollector.collect(acceptedFileExecution);
+        }
+        default -> throw new ConflictException(
+          "TRANSFER_FILE_NOT_READY",
+          "File type %s for migration %s is not ready for transfer (status=%s)"
+            .formatted(fileType, migrationId, fileExecution.getStatus())
+        );
       }
-      default -> throw new ConflictException(
-        "TRANSFER_FILE_NOT_READY",
-        "File type %s for migration %s is not ready for transfer (status=%s)"
-          .formatted(fileType, migrationId, fileExecution.getStatus())
-      );
     }
   }
 
   private MigrationFileExecution uploadExportedFile(MigrationRequestDto request, MigrationFileExecution fileExecution) {
     UUID migrationId = request.getMigrationId();
+    UUID fileExecutionId = fileExecution.getId();
     Resource archive;
     try {
       archive = archiveService.getDataArchive(fileExecution, fileType);
     } catch (RuntimeException failure) {
-      markTransferFailed(migrationId, failure);
+      markTransferFailed(fileExecutionId, failure);
       throw failure;
     }
 
-    transferService.markTransferring(migrationId, fileType, LocalDateTime.now(Constants.ZONEID));
+    transferService.markTransferring(fileExecutionId, LocalDateTime.now(Constants.ZONEID));
     try {
       UploadMigrationFileResponseDTO response = puMigrationService.uploadMigrationFile(
         fileType,
@@ -111,25 +111,24 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
         );
       }
       return transferService.recordUploadAccepted(
-        migrationId,
-        fileType,
+        fileExecutionId,
         uploadId,
         UploadsStatusEnum.UPLOADED,
         LocalDateTime.now(Constants.ZONEID)
       );
     } catch (RuntimeException failure) {
-      markTransferFailed(migrationId, failure);
+      markTransferFailed(fileExecutionId, failure);
       throw failure;
     }
   }
 
-  private void markTransferFailed(UUID migrationId, RuntimeException failure) {
+  private void markTransferFailed(UUID fileExecutionId, RuntimeException failure) {
     String errorCode = transferErrorCode(failure);
     String errorMessage = StringUtils.isBlank(failure.getMessage())
       ? failure.getClass().getSimpleName()
       : failure.getMessage();
     try {
-      transferService.markTransferFailed(migrationId, fileType, errorCode, errorMessage);
+      transferService.markTransferFailed(fileExecutionId, errorCode, errorMessage);
     } catch (RuntimeException persistenceFailure) {
       failure.addSuppressed(persistenceFailure);
     }

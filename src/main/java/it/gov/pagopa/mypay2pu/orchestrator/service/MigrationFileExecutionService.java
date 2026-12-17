@@ -5,6 +5,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionS
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -26,30 +27,38 @@ public abstract class MigrationFileExecutionService {
    */
   public MigrationFileExecution ensurePending(UUID migrationId, MigrationFileType fileType) {
     return migrationFileExecutionRepository.findByMigrationIdAndFileType(migrationId, fileType)
-      .orElseGet(() -> migrationFileExecutionRepository.save(MigrationFileExecution.builder()
-        .migrationId(migrationId)
-        .fileType(fileType)
-        .status(MigrationFileExecutionStatus.PENDING)
-        .build()));
+      .orElseGet(() -> createPending(migrationId, fileType));
   }
 
   /**
-   * Loads the current record and saves only after the supplied validated update succeeds.
+   * Creates a new execution even when the migration already has executions of this file type.
+   * The caller is responsible for retaining the association with its source.
    */
-  protected final MigrationFileExecution update(UUID migrationId,
-                                                MigrationFileType fileType,
-                                                Consumer<MigrationFileExecution> transition) {
-    MigrationFileExecution fileExecution = findRequiredByMigrationIdAndFileType(migrationId, fileType);
+  public MigrationFileExecution createPending(UUID migrationId, MigrationFileType fileType) {
+    return migrationFileExecutionRepository.save(MigrationFileExecution.builder()
+      .migrationId(migrationId)
+      .fileType(fileType)
+      .status(MigrationFileExecutionStatus.PENDING)
+      .build());
+  }
+
+  /** Loads the current record and saves only after the supplied validated update succeeds. */
+  protected final MigrationFileExecution update(UUID fileId, Consumer<MigrationFileExecution> transition) {
+    MigrationFileExecution fileExecution = findRequired(fileId);
     transition.accept(fileExecution);
     return migrationFileExecutionRepository.save(fileExecution);
   }
 
-  public MigrationFileExecution findRequiredByMigrationIdAndFileType(UUID migrationId, MigrationFileType fileType) {
-    return migrationFileExecutionRepository.findByMigrationIdAndFileType(migrationId, fileType)
-      .orElseThrow(() -> new NotFoundException(
+  public List<MigrationFileExecution> findRequiredByMigrationIdAndFileType(UUID migrationId, MigrationFileType fileType) {
+    List<MigrationFileExecution> executions =
+      migrationFileExecutionRepository.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(migrationId, fileType);
+    if (executions.isEmpty()) {
+      throw new NotFoundException(
         "MIGRATION_FILE_EXECUTION_NOT_FOUND",
         "File execution does not exist for migration %s and file type %s".formatted(migrationId, fileType)
-      ));
+      );
+    }
+    return executions;
   }
 
   protected final MigrationFileExecution findRequired(UUID fileId) {

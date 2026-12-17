@@ -4,14 +4,17 @@ import io.micrometer.tracing.Tracer;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationExportOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationTransferOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.organizations.OrganizationsMigrationExportRejectionOnlyOperation;
-import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -20,6 +23,9 @@ import org.springframework.context.ApplicationContext;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -33,6 +39,8 @@ class MigrationFacadeServiceTest {
   private ApplicationContext applicationContextMock;
   @Mock
   private MigrationExportOperation organizationsExportMock;
+  @Mock
+  private OrganizationsMigrationExportRejectionOnlyOperation organizationsRejectExportMock;
   @Mock
   private MigrationExportOperation orgSilServicesExportMock;
   @Mock
@@ -49,6 +57,7 @@ class MigrationFacadeServiceTest {
   @BeforeEach
   void setUp() {
     when(organizationsExportMock.getMigrationFileType()).thenReturn(MigrationFileType.ORGANIZATIONS);
+    when(organizationsRejectExportMock.getMigrationFileType()).thenReturn(MigrationFileType.ORGANIZATIONS);
     when(orgSilServicesExportMock.getMigrationFileType()).thenReturn(MigrationFileType.ORG_SIL_SERVICES);
     when(debtPositionsExportMock.getMigrationFileType()).thenReturn(MigrationFileType.DEBT_POSITIONS);
     when(organizationsTransferMock.getMigrationFileType()).thenReturn(MigrationFileType.ORGANIZATIONS);
@@ -56,8 +65,7 @@ class MigrationFacadeServiceTest {
     when(debtPositionsTransferMock.getMigrationFileType()).thenReturn(MigrationFileType.DEBT_POSITIONS);
     when(applicationContextMock.getBeansOfType(MigrationExportOperation.class)).thenReturn(Map.of(
       "organizationsExport", organizationsExportMock,
-      "organizationsRejectExport", new OrganizationsMigrationExportRejectionOnlyOperation(
-        null, null, null, new CsvService(';', '"')),
+      "organizationsRejectExport", organizationsRejectExportMock,
       "orgSilServicesExport", orgSilServicesExportMock,
       "debtPositionsExport", debtPositionsExportMock
     ));
@@ -75,6 +83,7 @@ class MigrationFacadeServiceTest {
     verifyNoMoreInteractions(
       applicationContextMock,
       organizationsExportMock,
+      organizationsRejectExportMock,
       orgSilServicesExportMock,
       debtPositionsExportMock,
       organizationsTransferMock,
@@ -103,11 +112,47 @@ class MigrationFacadeServiceTest {
     verify(orgSilServicesExportMock).execute(same(request));
   }
 
+  @ParameterizedTest
+  @EnumSource(value = OrchestrationMode.class, names = {"FULL", "DELTA"})
+  void givenStandardExportModeWhenExecuteThenInvokeNormalExport(OrchestrationMode mode) {
+    MigrationRequestDto request = request(MigrationAction.EXPORT, MigrationFileType.ORGANIZATIONS)
+      .orchestrationMode(mode);
+
+    facade.execute(request);
+
+    verify(organizationsExportMock).execute(same(request));
+  }
+
   @Test
-  void givenCompleteSelectionWhenExecuteThenInvokeOnlySelectedExportAndTransferOperations() {
+  void givenRejectExportWhenExecuteThenInvokeRejectExport() {
+    MigrationRequestDto request = request(MigrationAction.EXPORT, MigrationFileType.ORGANIZATIONS)
+      .orchestrationMode(OrchestrationMode.REJECTS_ONLY);
+
+    facade.execute(request);
+
+    verify(organizationsRejectExportMock).execute(same(request));
+  }
+
+  @Test
+  void givenRejectCompleteWhenExecuteThenRejectExportStopsBeforeTransfer() {
+    MigrationRequestDto request = request(MigrationAction.COMPLETE, MigrationFileType.ORGANIZATIONS)
+      .orchestrationMode(OrchestrationMode.REJECTS_ONLY);
+    InvalidValueException failure = new InvalidValueException("REJECTS_ONLY_NOT_SUPPORTED", "Reject export failed");
+    doThrow(failure).when(organizationsRejectExportMock).execute(same(request));
+
+    InvalidValueException exception = assertThrows(InvalidValueException.class, () -> facade.execute(request));
+
+    assertSame(failure, exception);
+    verify(organizationsRejectExportMock).execute(same(request));
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = OrchestrationMode.class, names = {"FULL", "DELTA"})
+  void givenCompleteSelectionWhenExecuteThenInvokeOnlySelectedExportAndTransferOperations(OrchestrationMode mode) {
     MigrationRequestDto request = request(MigrationAction.COMPLETE,
       MigrationFileType.ORGANIZATIONS,
-      MigrationFileType.ORG_SIL_SERVICES);
+      MigrationFileType.ORG_SIL_SERVICES)
+      .orchestrationMode(mode);
 
     facade.execute(request);
 

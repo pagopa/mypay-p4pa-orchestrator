@@ -292,6 +292,41 @@ class MigrationStatusServiceImplTest {
   }
 
   @Test
+  void givenMultipleExecutionsForTypeWhenGetMigrationStatusThenAggregatesPhasesAndKeepsPerFileMetrics() {
+    UUID migrationId = UUID.randomUUID();
+    MigrationExecution execution = migrationExecution(migrationId);
+    MigrationFileExecution first = fileExecution(migrationId, MigrationFileExecutionStatus.COMPLETED);
+    MigrationFileExecution second = fileExecution(migrationId, MigrationFileExecutionStatus.WARNING);
+    first.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    second.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    MigrationFileExecutionDetail firstDetail = fileExecutionDetail(first.getId(), 10L, 10L, 500L);
+    MigrationFileExecutionDetail secondDetail = fileExecutionDetail(second.getId(), 5L, 4L, 300L);
+    List<UUID> ids = List.of(first.getId(), second.getId());
+    when(migrationExecutionRepositoryMock.findById(migrationId)).thenReturn(Optional.of(execution));
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(migrationId))
+      .thenReturn(List.of(first, second));
+    when(migrationFileExecutionDetailRepositoryMock.findAllByMigrationFileExecutionIdIn(ids))
+      .thenReturn(List.of(firstDetail, secondDetail));
+
+    MigrationStatusDto result = service.getMigrationStatus(migrationId);
+
+    checkNotNullFields(result);
+    checkNotNullFields(result.getExportPhase());
+    checkNotNullFields(result.getTransferPhase());
+    assertEquals(MigrationExecutionStatus.COMPLETED, result.getExportPhase().getStatus());
+    assertEquals(MigrationExecutionStatus.WARNING, result.getTransferPhase().getStatus());
+    assertEquals(List.of(10L, 5L), result.getExportPhase().getFiles().stream()
+      .map(ExportFileStatusDto::getRecordCount).toList());
+    assertEquals(List.of(10L, 4L), result.getTransferPhase().getFiles().stream()
+      .map(TransferFileStatusDto::getRecordsAccepted).toList());
+    assertEquals(List.of(0L, 1L), result.getTransferPhase().getFiles().stream()
+      .map(TransferFileStatusDto::getRecordsRejected).toList());
+    verify(migrationExecutionRepositoryMock).findById(migrationId);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(migrationId);
+    verify(migrationFileExecutionDetailRepositoryMock).findAllByMigrationFileExecutionIdIn(ids);
+  }
+
+  @Test
   void givenWaitingFileWithTerminalDetailWhenGetTransferFileStatusThenDoesNotExposeCompleteTransferOutcomeTimestamp() {
     UUID migrationId = UUID.randomUUID();
     MigrationFileExecution file = fileExecution(migrationId, MigrationFileExecutionStatus.WAITING_PU);

@@ -99,10 +99,10 @@ class AbstractMigrationTransferOperationTest {
     ArgumentCaptor<LocalDateTime> startedAt = ArgumentCaptor.forClass(LocalDateTime.class);
     ArgumentCaptor<LocalDateTime> acceptedAt = ArgumentCaptor.forClass(LocalDateTime.class);
     verify(transferServiceMock).markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), startedAt.capture()
+      eq(fileExecution.getId()), startedAt.capture()
     );
     verify(transferServiceMock).recordUploadAccepted(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), eq(42L),
+      eq(fileExecution.getId()), eq(42L),
       eq(UploadsStatusEnum.UPLOADED), acceptedAt.capture()
     );
     assertFalse(startedAt.getValue().isBefore(before));
@@ -120,7 +120,7 @@ class AbstractMigrationTransferOperationTest {
       exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip")
     );
     when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
-      .thenReturn(file);
+      .thenReturn(List.of(file));
     AbstractMigrationTransferOperation parent = operation(MigrationFileType.ORGANIZATIONS);
 
     new MigrationPlanExecutorService(Tracer.NOOP).execute(request, Map.of(
@@ -145,7 +145,7 @@ class AbstractMigrationTransferOperationTest {
       exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip")
     );
     when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
-      .thenReturn(file);
+      .thenReturn(List.of(file));
     AbstractMigrationTransferOperation parent = operation(MigrationFileType.ORGANIZATIONS);
     ConflictException failure = new ConflictException("TRANSFER_OUTCOME_PU_FAILED", "PU processing failed");
     doThrow(failure).when(transferOutcomeCollectorMock).collect(same(file));
@@ -172,13 +172,12 @@ class AbstractMigrationTransferOperationTest {
     );
     MigrationFileExecution acceptedFileExecution = acceptedUploadExecution(fileExecution);
     createArchive(fileExecution, dataArchive);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
     when(transferServiceMock.markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     )).thenReturn(fileExecution);
     when(transferServiceMock.recordUploadAccepted(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq(42L),
       eq(UploadsStatusEnum.UPLOADED),
       argThat(Objects::nonNull)
@@ -193,11 +192,10 @@ class AbstractMigrationTransferOperationTest {
 
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     verify(transferServiceMock).markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     );
     verify(transferServiceMock).recordUploadAccepted(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq(42L),
       eq(UploadsStatusEnum.UPLOADED),
       argThat(Objects::nonNull)
@@ -217,10 +215,9 @@ class AbstractMigrationTransferOperationTest {
       "R_LOMBAR-PAYMENTS_REPORTING_MYPAY-1.zip,IPACODE1-PAYMENTS_REPORTING_MYPAY-2.zip"
     );
     when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.PAYMENTS_REPORTING_MYPAY))
-      .thenReturn(fileExecution);
+      .thenReturn(List.of(fileExecution));
     when(transferServiceMock.markTransferFailed(
-      MIGRATION_ID,
-      MigrationFileType.PAYMENTS_REPORTING_MYPAY,
+      fileExecution.getId(),
       "TRANSFER_MULTIPLE_ARCHIVES_NOT_SUPPORTED",
       "Expected one data archive for migration %s and file type PAYMENTS_REPORTING_MYPAY, found 2"
         .formatted(MIGRATION_ID)
@@ -237,8 +234,7 @@ class AbstractMigrationTransferOperationTest {
     assertEquals("TRANSFER_MULTIPLE_ARCHIVES_NOT_SUPPORTED", exception.getCode());
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.PAYMENTS_REPORTING_MYPAY);
     verify(transferServiceMock).markTransferFailed(
-      MIGRATION_ID,
-      MigrationFileType.PAYMENTS_REPORTING_MYPAY,
+      fileExecution.getId(),
       "TRANSFER_MULTIPLE_ARCHIVES_NOT_SUPPORTED",
       "Expected one data archive for migration %s and file type PAYMENTS_REPORTING_MYPAY, found 2"
         .formatted(MIGRATION_ID)
@@ -255,13 +251,12 @@ class AbstractMigrationTransferOperationTest {
     MigrationFileExecution acceptedFileExecution = acceptedUploadExecution(fileExecution);
     createArchive(fileExecution, dataArchive);
     when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.PAYMENTS_REPORTING_MYPAY))
-      .thenReturn(fileExecution);
+      .thenReturn(List.of(fileExecution));
     when(transferServiceMock.markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.PAYMENTS_REPORTING_MYPAY), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     )).thenReturn(fileExecution);
     when(transferServiceMock.recordUploadAccepted(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.PAYMENTS_REPORTING_MYPAY),
+      eq(fileExecution.getId()),
       eq(42L),
       eq(UploadsStatusEnum.UPLOADED),
       argThat(Objects::nonNull)
@@ -277,11 +272,10 @@ class AbstractMigrationTransferOperationTest {
 
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.PAYMENTS_REPORTING_MYPAY);
     verify(transferServiceMock).markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.PAYMENTS_REPORTING_MYPAY), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     );
     verify(transferServiceMock).recordUploadAccepted(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.PAYMENTS_REPORTING_MYPAY),
+      eq(fileExecution.getId()),
       eq(42L),
       eq(UploadsStatusEnum.UPLOADED),
       argThat(Objects::nonNull)
@@ -302,7 +296,7 @@ class AbstractMigrationTransferOperationTest {
     );
     fileExecution.setStatus(MigrationFileExecutionStatus.WAITING_PU);
     fileExecution.setUploadId(42L);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
 
     operation(MigrationFileType.ORGANIZATIONS).execute(request(List.of("ORG_IPA")));
 
@@ -318,7 +312,7 @@ class AbstractMigrationTransferOperationTest {
     );
     fileExecution.setStatus(MigrationFileExecutionStatus.WAITING_PU);
     fileExecution.setUploadId(42L);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
 
     AbstractMigrationTransferOperation operation = operation(MigrationFileType.ORGANIZATIONS);
     MigrationRequestDto request = request(List.of("ORG_IPA"));
@@ -338,13 +332,12 @@ class AbstractMigrationTransferOperationTest {
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, dataArchive);
     MigrationFileExecution acceptedFileExecution = acceptedUploadExecution(fileExecution);
     createArchive(fileExecution, dataArchive);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
     when(transferServiceMock.markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     )).thenReturn(fileExecution);
     when(transferServiceMock.recordUploadAccepted(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq(42L),
       eq(UploadsStatusEnum.UPLOADED),
       argThat(Objects::nonNull)
@@ -361,17 +354,16 @@ class AbstractMigrationTransferOperationTest {
 
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     verify(transferServiceMock).markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     );
     verify(transferServiceMock).recordUploadAccepted(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq(42L),
       eq(UploadsStatusEnum.UPLOADED),
       argThat(Objects::nonNull)
     );
     verify(transferServiceMock, never()).markTransferFailed(
-      MIGRATION_ID, MigrationFileType.ORGANIZATIONS, "TRANSFER_FAILED", "PU details unavailable"
+      fileExecution.getId(), "TRANSFER_FAILED", "PU details unavailable"
     );
     verify(puMigrationServiceMock).uploadMigrationFile(
       eq(MigrationFileType.ORGANIZATIONS),
@@ -381,7 +373,7 @@ class AbstractMigrationTransferOperationTest {
     verify(transferOutcomeCollectorMock).collect(same(acceptedFileExecution));
     InOrder order = inOrder(transferServiceMock, transferOutcomeCollectorMock);
     order.verify(transferServiceMock).recordUploadAccepted(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), eq(42L),
+      eq(fileExecution.getId()), eq(42L),
       eq(UploadsStatusEnum.UPLOADED), argThat(Objects::nonNull)
     );
     order.verify(transferOutcomeCollectorMock).collect(same(acceptedFileExecution));
@@ -410,13 +402,12 @@ class AbstractMigrationTransferOperationTest {
     String dataArchive = "organizations.zip";
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, dataArchive);
     createArchive(fileExecution, dataArchive);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
     when(transferServiceMock.markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     )).thenReturn(fileExecution);
     when(transferServiceMock.markTransferFailed(
-      MIGRATION_ID,
-      MigrationFileType.ORGANIZATIONS,
+      fileExecution.getId(),
       "TRANSFER_INVALID_UPLOAD_RESPONSE",
       "PU returned no valid upload ID for migration %s and file type ORGANIZATIONS".formatted(MIGRATION_ID)
     )).thenReturn(fileExecution);
@@ -436,11 +427,10 @@ class AbstractMigrationTransferOperationTest {
     assertEquals("TRANSFER_INVALID_UPLOAD_RESPONSE", exception.getCode());
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     verify(transferServiceMock).markTransferring(
-      eq(MIGRATION_ID), eq(MigrationFileType.ORGANIZATIONS), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     );
     verify(transferServiceMock).markTransferFailed(
-      MIGRATION_ID,
-      MigrationFileType.ORGANIZATIONS,
+      fileExecution.getId(),
       "TRANSFER_INVALID_UPLOAD_RESPONSE",
       "PU returned no valid upload ID for migration %s and file type ORGANIZATIONS".formatted(MIGRATION_ID)
     );
@@ -451,12 +441,79 @@ class AbstractMigrationTransferOperationTest {
     verify(uploadResponseMock).getUploadId();
   }
 
+  @Test
+  void givenMultipleTerminalExecutionsWhenExecuteThenCollectsEachOutcome() {
+    MigrationFileExecution first = exportedExecution(MigrationFileType.ORGANIZATIONS, "first.zip");
+    MigrationFileExecution second = exportedExecution(MigrationFileType.ORGANIZATIONS, "second.zip");
+    first.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    second.setStatus(MigrationFileExecutionStatus.WARNING);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(first, second));
+
+    operation(MigrationFileType.ORGANIZATIONS).execute(request(List.of("ORG_IPA")));
+
+    verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+    InOrder order = inOrder(transferOutcomeCollectorMock);
+    order.verify(transferOutcomeCollectorMock).collect(first);
+    order.verify(transferOutcomeCollectorMock).collect(second);
+  }
+
+  @Test
+  void givenMultipleExportedExecutionsWhenExecuteThenTransfersEachById() throws IOException {
+    MigrationFileExecution first = exportedExecution(MigrationFileType.ORGANIZATIONS, "first.zip");
+    MigrationFileExecution second = exportedExecution(MigrationFileType.ORGANIZATIONS, "second.zip");
+    MigrationFileExecution firstAccepted = acceptedUploadExecution(first);
+    MigrationFileExecution secondAccepted = acceptedUploadExecution(second);
+    firstAccepted.setUploadId(41L);
+    createArchive(first, "first.zip");
+    createArchive(second, "second.zip");
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(first, second));
+    stubTransferClaim(first);
+    stubTransferClaim(second);
+    when(transferServiceMock.recordUploadAccepted(
+      eq(first.getId()), eq(41L), eq(UploadsStatusEnum.UPLOADED), argThat(Objects::nonNull)
+    )).thenReturn(firstAccepted);
+    when(transferServiceMock.recordUploadAccepted(
+      eq(second.getId()), eq(42L), eq(UploadsStatusEnum.UPLOADED), argThat(Objects::nonNull)
+    )).thenReturn(secondAccepted);
+    when(puMigrationServiceMock.uploadMigrationFile(
+      eq(MigrationFileType.ORGANIZATIONS), argThat(resource -> resource != null && "first.zip".equals(resource.getFilename()))
+    )).thenReturn(uploadResponseMock);
+    when(puMigrationServiceMock.uploadMigrationFile(
+      eq(MigrationFileType.ORGANIZATIONS), argThat(resource -> resource != null && "second.zip".equals(resource.getFilename()))
+    )).thenReturn(uploadResponseMock);
+    when(uploadResponseMock.getUploadId()).thenReturn(41L, 42L);
+
+    operation(MigrationFileType.ORGANIZATIONS).execute(request(List.of("ORG_IPA")));
+
+    InOrder order = inOrder(transferServiceMock, transferOutcomeCollectorMock);
+    order.verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+    order.verify(transferServiceMock).markTransferring(eq(first.getId()), argThat(Objects::nonNull));
+    order.verify(transferServiceMock).recordUploadAccepted(
+      eq(first.getId()), eq(41L), eq(UploadsStatusEnum.UPLOADED), argThat(Objects::nonNull)
+    );
+    order.verify(transferOutcomeCollectorMock).collect(firstAccepted);
+    order.verify(transferServiceMock).markTransferring(eq(second.getId()), argThat(Objects::nonNull));
+    order.verify(transferServiceMock).recordUploadAccepted(
+      eq(second.getId()), eq(42L), eq(UploadsStatusEnum.UPLOADED), argThat(Objects::nonNull)
+    );
+    order.verify(transferOutcomeCollectorMock).collect(secondAccepted);
+    verify(puMigrationServiceMock).uploadMigrationFile(
+      eq(MigrationFileType.ORGANIZATIONS), argThat(resource -> resource != null && "first.zip".equals(resource.getFilename()))
+    );
+    verify(puMigrationServiceMock).uploadMigrationFile(
+      eq(MigrationFileType.ORGANIZATIONS), argThat(resource -> resource != null && "second.zip".equals(resource.getFilename()))
+    );
+    verify(uploadResponseMock, times(2)).getUploadId();
+  }
+
   @ParameterizedTest
   @EnumSource(value = MigrationFileExecutionStatus.class, names = {"COMPLETED", "WARNING"})
   void givenTerminalExecutionWhenExecuteThenDoesNotSubmitDuplicateUpload(MigrationFileExecutionStatus status) {
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip");
     fileExecution.setStatus(status);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
 
     operation(MigrationFileType.ORGANIZATIONS).execute(request(List.of("ORG_IPA")));
 
@@ -468,7 +525,7 @@ class AbstractMigrationTransferOperationTest {
   void givenTransferringExecutionWhenExecuteThenThrowsConflict() {
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip");
     fileExecution.setStatus(MigrationFileExecutionStatus.TRANSFERING);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
 
     AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
     MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
@@ -486,7 +543,7 @@ class AbstractMigrationTransferOperationTest {
   void givenExecutionNotReadyForTransferWhenExecuteThenThrowsConflict(MigrationFileExecutionStatus status) {
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip");
     fileExecution.setStatus(status);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
 
     AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
     MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
@@ -505,7 +562,7 @@ class AbstractMigrationTransferOperationTest {
     fileExecution.setStatus(MigrationFileExecutionStatus.FAILED);
     fileExecution.setUploadErrorCode("UPLOAD_REJECTED");
     fileExecution.setUploadErrorMsg("PU rejected the archive");
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
 
     AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
     MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
@@ -525,7 +582,7 @@ class AbstractMigrationTransferOperationTest {
     fileExecution.setStatus(MigrationFileExecutionStatus.FAILED);
     fileExecution.setExtractionErrorCode("EXTRACTION_FAILED");
     fileExecution.setExtractionErrorMsg("Extractor failed");
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
 
     AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
     MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
@@ -543,7 +600,7 @@ class AbstractMigrationTransferOperationTest {
   void givenFailedExecutionWithoutStoredErrorsWhenExecuteThenUsesDefaultFailure() {
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip");
     fileExecution.setStatus(MigrationFileExecutionStatus.FAILED);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
 
     AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
     MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
@@ -566,10 +623,9 @@ class AbstractMigrationTransferOperationTest {
   ) {
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, filePath);
     fileExecution.setExtractionId(extractionId);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
     when(transferServiceMock.markTransferFailed(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq(expectedErrorCode),
       argThat(Objects::nonNull)
     )).thenReturn(fileExecution);
@@ -584,8 +640,7 @@ class AbstractMigrationTransferOperationTest {
     assertEquals(expectedErrorCode, exception.getCode());
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     verify(transferServiceMock).markTransferFailed(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq(expectedErrorCode),
       argThat(Objects::nonNull)
     );
@@ -613,11 +668,10 @@ class AbstractMigrationTransferOperationTest {
     String dataArchive = "organizations.zip";
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, dataArchive);
     createArchive(fileExecution, dataArchive);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
-    stubTransferClaim(fileExecution, MigrationFileType.ORGANIZATIONS);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
+    stubTransferClaim(fileExecution);
     when(transferServiceMock.markTransferFailed(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq("TRANSFER_INVALID_UPLOAD_RESPONSE"),
       argThat(Objects::nonNull)
     )).thenReturn(fileExecution);
@@ -635,10 +689,9 @@ class AbstractMigrationTransferOperationTest {
 
     assertEquals("TRANSFER_INVALID_UPLOAD_RESPONSE", exception.getCode());
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
-    verifyTransferClaim(MigrationFileType.ORGANIZATIONS);
+    verifyTransferClaim(fileExecution.getId());
     verify(transferServiceMock).markTransferFailed(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq("TRANSFER_INVALID_UPLOAD_RESPONSE"),
       argThat(Objects::nonNull)
     );
@@ -654,11 +707,10 @@ class AbstractMigrationTransferOperationTest {
     String dataArchive = "organizations.zip";
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, dataArchive);
     createArchive(fileExecution, dataArchive);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
-    stubTransferClaim(fileExecution, MigrationFileType.ORGANIZATIONS);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
+    stubTransferClaim(fileExecution);
     when(transferServiceMock.markTransferFailed(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq("TRANSFER_INVALID_UPLOAD_RESPONSE"),
       argThat(Objects::nonNull)
     )).thenReturn(fileExecution);
@@ -677,10 +729,9 @@ class AbstractMigrationTransferOperationTest {
 
     assertEquals("TRANSFER_INVALID_UPLOAD_RESPONSE", exception.getCode());
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
-    verifyTransferClaim(MigrationFileType.ORGANIZATIONS);
+    verifyTransferClaim(fileExecution.getId());
     verify(transferServiceMock).markTransferFailed(
-      eq(MIGRATION_ID),
-      eq(MigrationFileType.ORGANIZATIONS),
+      eq(fileExecution.getId()),
       eq("TRANSFER_INVALID_UPLOAD_RESPONSE"),
       argThat(Objects::nonNull)
     );
@@ -696,8 +747,8 @@ class AbstractMigrationTransferOperationTest {
     String dataArchive = "organizations.zip";
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, dataArchive);
     createArchive(fileExecution, dataArchive);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
-    stubTransferClaim(fileExecution, MigrationFileType.ORGANIZATIONS);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
+    stubTransferClaim(fileExecution);
     HttpClientErrorException tooManyRequests = HttpClientErrorException.create(
       HttpStatus.TOO_MANY_REQUESTS,
       "Too Many Requests",
@@ -706,8 +757,7 @@ class AbstractMigrationTransferOperationTest {
       null
     );
     when(transferServiceMock.markTransferFailed(
-      MIGRATION_ID,
-      MigrationFileType.ORGANIZATIONS,
+      fileExecution.getId(),
       "TRANSFER_FAILED",
       tooManyRequests.getMessage()
     )).thenReturn(fileExecution);
@@ -725,10 +775,9 @@ class AbstractMigrationTransferOperationTest {
 
     assertSame(tooManyRequests, exception);
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
-    verifyTransferClaim(MigrationFileType.ORGANIZATIONS);
+    verifyTransferClaim(fileExecution.getId());
     verify(transferServiceMock).markTransferFailed(
-      MIGRATION_ID,
-      MigrationFileType.ORGANIZATIONS,
+      fileExecution.getId(),
       "TRANSFER_FAILED",
       tooManyRequests.getMessage()
     );
@@ -744,13 +793,12 @@ class AbstractMigrationTransferOperationTest {
     String dataArchive = "organizations.zip";
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, dataArchive);
     createArchive(fileExecution, dataArchive);
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(fileExecution);
-    stubTransferClaim(fileExecution, MigrationFileType.ORGANIZATIONS);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(fileExecution));
+    stubTransferClaim(fileExecution);
     IllegalStateException uploadFailure = new IllegalStateException();
     IllegalStateException persistenceFailure = new IllegalStateException("database unavailable");
     when(transferServiceMock.markTransferFailed(
-      MIGRATION_ID,
-      MigrationFileType.ORGANIZATIONS,
+      fileExecution.getId(),
       "TRANSFER_FAILED",
       "IllegalStateException"
     )).thenThrow(persistenceFailure);
@@ -770,10 +818,9 @@ class AbstractMigrationTransferOperationTest {
     assertEquals(1, exception.getSuppressed().length);
     assertSame(persistenceFailure, exception.getSuppressed()[0]);
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
-    verifyTransferClaim(MigrationFileType.ORGANIZATIONS);
+    verifyTransferClaim(fileExecution.getId());
     verify(transferServiceMock).markTransferFailed(
-      MIGRATION_ID,
-      MigrationFileType.ORGANIZATIONS,
+      fileExecution.getId(),
       "TRANSFER_FAILED",
       "IllegalStateException"
     );
@@ -803,12 +850,11 @@ class AbstractMigrationTransferOperationTest {
     MigrationFileType fileType,
     String dataArchive
   ) {
-    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, fileType)).thenReturn(fileExecution);
-    stubTransferClaim(fileExecution, fileType);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, fileType)).thenReturn(List.of(fileExecution));
+    stubTransferClaim(fileExecution);
     MigrationFileExecution acceptedFileExecution = acceptedUploadExecution(fileExecution);
     when(transferServiceMock.recordUploadAccepted(
-      eq(MIGRATION_ID),
-      eq(fileType),
+      eq(fileExecution.getId()),
       eq(42L),
       eq(UploadsStatusEnum.UPLOADED),
       argThat(Objects::nonNull)
@@ -827,10 +873,9 @@ class AbstractMigrationTransferOperationTest {
     MigrationFileExecution acceptedFileExecution
   ) {
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, fileType);
-    verifyTransferClaim(fileType);
+    verifyTransferClaim(acceptedFileExecution.getId());
     verify(transferServiceMock).recordUploadAccepted(
-      eq(MIGRATION_ID),
-      eq(fileType),
+      eq(acceptedFileExecution.getId()),
       eq(42L),
       eq(UploadsStatusEnum.UPLOADED),
       argThat(Objects::nonNull)
@@ -843,15 +888,15 @@ class AbstractMigrationTransferOperationTest {
     verify(transferOutcomeCollectorMock).collect(same(acceptedFileExecution));
   }
 
-  private void stubTransferClaim(MigrationFileExecution fileExecution, MigrationFileType fileType) {
+  private void stubTransferClaim(MigrationFileExecution fileExecution) {
     when(transferServiceMock.markTransferring(
-      eq(MIGRATION_ID), eq(fileType), argThat(Objects::nonNull)
+      eq(fileExecution.getId()), argThat(Objects::nonNull)
     )).thenReturn(fileExecution);
   }
 
-  private void verifyTransferClaim(MigrationFileType fileType) {
+  private void verifyTransferClaim(UUID fileExecutionId) {
     verify(transferServiceMock).markTransferring(
-      eq(MIGRATION_ID), eq(fileType), argThat(Objects::nonNull)
+      eq(fileExecutionId), argThat(Objects::nonNull)
     );
   }
 

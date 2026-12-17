@@ -1,6 +1,5 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service;
 
-import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
@@ -42,74 +41,56 @@ public class MigrationFileExecutionTransferService extends MigrationFileExecutio
    * Atomically claims an exported file so concurrent requests cannot upload it twice.
    */
   @Transactional
-  public MigrationFileExecution markTransferring(
-    UUID migrationId,
-    MigrationFileType fileType,
-    LocalDateTime startedAt
-  ) {
-    MigrationFileExecution fileExecution = findRequiredByMigrationIdAndFileType(migrationId, fileType);
+  public MigrationFileExecution markTransferring(UUID fileExecutionId,
+                                                 LocalDateTime startedAt) {
+    MigrationFileExecution fileExecution = findRequired(fileExecutionId);
     validator.validateMarkTransferring(fileExecution);
     int claimed = migrationFileExecutionRepository.claimTransfer(
-      migrationId,
-      fileType,
+      fileExecutionId,
       startedAt
     );
     if (claimed != 1) {
       throw new ConflictException(
         "INVALID_MIGRATION_FILE_EXECUTION_TRANSITION",
-        "Transfer for migration %s and file type %s was claimed by another request"
-          .formatted(migrationId, fileType)
+        "Transfer for file execution %s was claimed by another request".formatted(fileExecutionId)
       );
     }
     fileExecution.setStatus(MigrationFileExecutionStatus.TRANSFERING);
     fileExecution.setUploadStartedAt(startedAt);
-    updateDetailStatuses(
-      fileExecution.getId(), MigrationFileExecutionDetailStatus.TRANSFERING
-    );
+    updateDetailStatuses(fileExecution.getId(), MigrationFileExecutionDetailStatus.TRANSFERING);
     return fileExecution;
   }
 
   @Transactional
-  public MigrationFileExecution recordUploadAccepted(
-    UUID migrationId,
-    MigrationFileType fileType,
-    Long uploadId,
-    UploadsStatusEnum uploadStatus,
-    LocalDateTime completedAt
-  ) {
-    return update(migrationId, fileType, fileExecution -> {
+  public MigrationFileExecution recordUploadAccepted(UUID fileExecutionId,
+                                                     Long uploadId,
+                                                     UploadsStatusEnum uploadStatus,
+                                                     LocalDateTime completedAt) {
+    return update(fileExecutionId, fileExecution -> {
       validator.validateRecordUploadAccepted(fileExecution, uploadId, uploadStatus);
       fileExecution.setStatus(MigrationFileExecutionStatus.WAITING_PU);
       fileExecution.setUploadId(uploadId);
       fileExecution.setUploadStatus(uploadStatus);
       fileExecution.setUploadCompletedAt(completedAt);
-      updateDetailStatuses(
-        fileExecution.getId(), MigrationFileExecutionDetailStatus.WAITING_PU
-      );
+      updateDetailStatuses(fileExecution.getId(), MigrationFileExecutionDetailStatus.WAITING_PU);
     });
   }
 
   @Transactional
-  public MigrationFileExecution markTransferFailed(
-    UUID migrationId,
-    MigrationFileType fileType,
-    String errorCode,
-    String errorMessage
-  ) {
-    return update(migrationId, fileType, fileExecution -> {
+  public MigrationFileExecution markTransferFailed(UUID fileExecutionId,
+                                                   String errorCode,
+                                                   String errorMessage) {
+    return update(fileExecutionId, fileExecution -> {
       validator.validateMarkTransferFailed(fileExecution, errorCode, errorMessage);
       fileExecution.setStatus(MigrationFileExecutionStatus.FAILED);
       fileExecution.setUploadErrorCode(errorCode);
       fileExecution.setUploadErrorMsg(errorMessage);
-      updateDetailStatuses(
-        fileExecution.getId(), MigrationFileExecutionDetailStatus.FAILED
-      );
+      updateDetailStatuses(fileExecution.getId(), MigrationFileExecutionDetailStatus.FAILED);
     });
   }
 
   private void updateDetailStatuses(UUID fileExecutionId, MigrationFileExecutionDetailStatus status) {
-    List<MigrationFileExecutionDetail> details =
-      migrationFileExecutionDetailRepository.findAllByMigrationFileExecutionId(fileExecutionId);
+    List<MigrationFileExecutionDetail> details = migrationFileExecutionDetailRepository.findAllByMigrationFileExecutionId(fileExecutionId);
     details.forEach(detail -> detail.setStatus(status));
     migrationFileExecutionDetailRepository.saveAll(details);
   }
