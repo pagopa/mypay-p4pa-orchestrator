@@ -1,5 +1,6 @@
 package it.gov.pagopa.mypay2pu.orchestrator;
 
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
   "springdoc.swagger-ui.enabled=false",
   "springdoc.writer-with-default-pretty-printer=true"
 })
+@Slf4j
 class OpenApiGeneratorTest {
 
   @Autowired
