@@ -405,7 +405,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> mappings() {
     return Stream.of(
-      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iuv\nIPA;IUV1\n", "IUV1"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iud\nIPA;IUd1\n", "IUD1"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA; IUV1 \nIPA;IUV2\nIPA;IUV1\n", "IUV1,IUV2"),
       Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\n CODE1 ;IPA\nCODE2;IPA\n", "CODE1,CODE2"),
       Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\nCODE1;IPA\n", "CODE1"),
@@ -421,7 +421,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> invalidRows() {
     return Stream.of(
-      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iuv\nOTHER;IUV1\n", "INVALID_REJECT_IPA"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iud\nOTHER;IUD1\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA;IUV1\nOTHER;IUV2\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\n\" \"\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\nBAD|IPA\n", "INVALID_REJECT_LOGICAL_KEY"),
