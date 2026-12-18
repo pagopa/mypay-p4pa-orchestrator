@@ -4,11 +4,9 @@ import it.gov.pagopa.mypay2pu.orchestrator.config.rest.HttpClientErrorJsonBodyHa
 import it.gov.pagopa.pu.migration.controller.generated.MigrationFileApi;
 import it.gov.pagopa.pu.migration.dto.generated.ErrorDTO;
 import it.gov.pagopa.pu.migration.generated.ApiClient;
-import it.gov.pagopa.pu.migration.generated.BaseApi;
 import jakarta.annotation.PreDestroy;
-import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -20,7 +18,7 @@ public class PuMigrationApisHolder {
 
     public PuMigrationApisHolder(
             PuMigrationApiClientConfig clientConfig,
-            RestTemplateBuilder restTemplateBuilder,
+            RestClient.Builder restClientBuilder,
             JsonMapper jsonMapper
     ) {
         RestTemplate restTemplate = restTemplateBuilder.build();
@@ -52,7 +50,7 @@ public class PuMigrationApisHolder {
         return getApi(accessToken, migrationFileApi);
     }
 
-    private <T extends BaseApi> T getApi(String accessToken, T api) {
+    private <T> T getApi(String accessToken, T api) {
         bearerTokenHolder.set(accessToken);
         return api;
     }

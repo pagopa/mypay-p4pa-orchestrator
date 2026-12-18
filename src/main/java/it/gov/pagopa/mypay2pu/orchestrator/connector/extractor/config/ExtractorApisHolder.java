@@ -5,9 +5,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.config.BasicAuthProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.config.rest.HttpClientErrorJsonBodyHandler;
 import it.gov.pagopa.mypay2pu.extractor.controller.generated.ExtractApi;
 import it.gov.pagopa.mypay2pu.extractor.generated.ApiClient;
-import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -17,7 +16,7 @@ public class ExtractorApisHolder {
 
   public ExtractorApisHolder(ExtractorApiClientConfig clientConfig,
                              BasicAuthProperties basicAuth,
-                             RestTemplateBuilder restTemplateBuilder,
+                             RestClient.Builder restClientBuilder,
                              JsonMapper jsonMapper) {
     this.restTemplate = restTemplateBuilder.build();
 

@@ -46,7 +46,7 @@ class PuMigrationApisHolderTest extends BaseApiHolderTest {
                 .maxAttempts(3)
                 .build();
 
-        puMigrationApisHolder = new PuMigrationApisHolder(apiClientConfig, restTemplateBuilderMock, jsonMapperMock);
+        puMigrationApisHolder = new PuMigrationApisHolder(apiClientConfig, restClientBuilder, jsonMapperMock);
         Mockito.verify(restTemplateMock).setErrorHandler(Mockito.isA(HttpClientErrorJsonBodyHandler.class));
     }
 
