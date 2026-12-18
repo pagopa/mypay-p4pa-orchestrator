@@ -72,7 +72,13 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
           "Transfer for migration %s and file type %s is already in progress"
             .formatted(migrationId, fileType)
         );
-        case FAILED -> throw alreadyFailed(fileExecution);
+        case FAILED -> {
+          if (fileExecution.getUploadId() == null || fileExecution.getUploadErrorCode() != null
+            || fileExecution.getExtractionErrorCode() != null) {
+            throw alreadyFailed(fileExecution);
+          }
+          transferOutcomeCollector.collect(fileExecution);
+        }
         case EXPORTED -> {
           MigrationFileExecution acceptedFileExecution = uploadExportedFile(request, fileExecution);
           transferOutcomeCollector.collect(acceptedFileExecution);

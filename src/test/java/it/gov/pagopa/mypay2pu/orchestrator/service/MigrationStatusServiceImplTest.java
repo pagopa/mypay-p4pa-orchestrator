@@ -83,6 +83,8 @@ class MigrationStatusServiceImplTest {
     MigrationExecution execution = migrationExecution(migrationId);
     MigrationFileExecution fileExecution = fileExecution(migrationId, MigrationFileExecutionStatus.COMPLETED);
     fileExecution.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    fileExecution.setExtractionErrorCode(null);
+    fileExecution.setUploadErrorCode(null);
     MigrationFileExecutionDetail firstDetail = fileExecutionDetail(fileExecution.getId(), 10L, 8L, 700L);
     MigrationFileExecutionDetail secondDetail = fileExecutionDetail(fileExecution.getId(), 5L, 4L, 300L);
     firstDetail.setUpdateDate(EXTRACTED_AT);
@@ -299,6 +301,10 @@ class MigrationStatusServiceImplTest {
     MigrationFileExecution second = fileExecution(migrationId, MigrationFileExecutionStatus.WARNING);
     first.setUploadStatus(UploadsStatusEnum.COMPLETED);
     second.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    first.setExtractionErrorCode(null);
+    first.setUploadErrorCode(null);
+    second.setExtractionErrorCode(null);
+    second.setUploadErrorCode(null);
     MigrationFileExecutionDetail firstDetail = fileExecutionDetail(first.getId(), 10L, 10L, 500L);
     MigrationFileExecutionDetail secondDetail = fileExecutionDetail(second.getId(), 5L, 4L, 300L);
     List<UUID> ids = List.of(first.getId(), second.getId());
@@ -351,6 +357,8 @@ class MigrationStatusServiceImplTest {
     UUID migrationId = UUID.randomUUID();
     MigrationFileExecution file = fileExecution(migrationId, MigrationFileExecutionStatus.WARNING);
     file.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    file.setExtractionErrorCode(null);
+    file.setUploadErrorCode("TRANSFER_OUTCOME_PU_FAILED");
     MigrationFileExecutionDetail detail = fileExecutionDetail(file.getId(), 10L, 8L, 500L);
     detail.setStatus(MigrationFileExecutionDetailStatus.PARTIAL);
     detail.setUpdateDate(UPLOADED_AT);
@@ -362,6 +370,31 @@ class MigrationStatusServiceImplTest {
     TransferFileStatusDto result = service.getTransferFileStatus(migrationId, MigrationFileType.ORGANIZATIONS);
 
     checkNotNullFields(result);
+    assertEquals(8L, result.getRecordsAccepted());
+    assertEquals(2L, result.getRecordsRejected());
+    assertNotNull(result.getTransferOutcomeCollectedAt());
+    verify(migrationFileExecutionRepositoryMock).findByMigrationIdAndFileType(migrationId, MigrationFileType.ORGANIZATIONS);
+    verify(migrationFileExecutionDetailRepositoryMock).findAllByMigrationFileExecutionId(file.getId());
+  }
+
+  @Test
+  void givenPuAggregateErrorAndCompleteDetailsWhenGetTransferFileStatusThenExposesDetailOutcome() {
+    UUID migrationId = UUID.randomUUID();
+    MigrationFileExecution file = fileExecution(migrationId, MigrationFileExecutionStatus.COMPLETED);
+    file.setExtractionErrorCode(null);
+    file.setUploadStatus(UploadsStatusEnum.ERROR);
+    file.setUploadErrorCode("TRANSFER_OUTCOME_PU_FAILED");
+    MigrationFileExecutionDetail detail = fileExecutionDetail(file.getId(), 10L, 8L, 500L);
+    detail.setUpdateDate(UPLOADED_AT);
+    when(migrationFileExecutionRepositoryMock.findByMigrationIdAndFileType(migrationId, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(Optional.of(file));
+    when(migrationFileExecutionDetailRepositoryMock.findAllByMigrationFileExecutionId(file.getId()))
+      .thenReturn(List.of(detail));
+
+    TransferFileStatusDto result = service.getTransferFileStatus(migrationId, MigrationFileType.ORGANIZATIONS);
+
+    checkNotNullFields(result);
+    assertEquals(MigrationFileExecutionStatus.COMPLETED, result.getStatus());
     assertEquals(8L, result.getRecordsAccepted());
     assertEquals(2L, result.getRecordsRejected());
     assertNotNull(result.getTransferOutcomeCollectedAt());

@@ -2,7 +2,6 @@ package it.gov.pagopa.mypay2pu.orchestrator.service;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
@@ -16,13 +15,6 @@ import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
-import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.Month;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +26,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.Month;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -136,8 +136,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   @ParameterizedTest
   @MethodSource("outcomes")
   void givenPuOutcomeWhenRecordTransferOutcomeThenPersistsExpectedState(
-    UploadsStatusEnum uploadStatus, IngestionFlowFileStatus detailStatus,
-    Long total, Long accepted, MigrationFileExecutionStatus expected
+    UploadsStatusEnum uploadStatus, IngestionFlowFileStatus detailStatus, Long total, Long accepted
   ) {
     MigrationFileExecutionDetail original = exportedDetail();
     prepare(List.of(original));
@@ -146,7 +145,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
     assertSame(file, service.recordTransferOutcome(FILE_ID, upload(uploadStatus), List.of(detail)));
 
-    assertEquals(expected, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(uploadStatus, file.getUploadStatus());
     assertEquals(total, original.getNumTotalRows());
     assertEquals(accepted, original.getNumCorrectlyImportedRows());
@@ -154,42 +153,42 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     assertEquals("organizations.zip", file.getFilePath());
     assertEquals(ACCEPTED_AT, file.getUploadCompletedAt());
     assertEquals(ACCEPTED_AT.minusMinutes(1), file.getExtractionCompletedAt());
-    if (expected == FAILED) {
-      assertEquals("TRANSFER_OUTCOME_PU_FAILED", file.getUploadErrorCode());
-    }
+    assertNull(file.getUploadErrorCode());
     verifyReads();
     verify(detailRepositoryMock).saveAll(List.of(original));
     assertEquals("organizations.errors.csv", original.getDiscardFileName());
-    if (expected == WAITING_PU) {
-      assertEquals(detailStatus == IngestionFlowFileStatus.ERROR
-        ? MigrationFileExecutionDetailStatus.FAILED : MigrationFileExecutionDetailStatus.WAITING_PU,
-        original.getStatus());
-    }
+    assertEquals(expectedDetailStatus(detailStatus), original.getStatus());
     assertEquals(123L, original.getUploadDetailId());
     verify(fileRepositoryMock).save(file);
   }
 
   static Stream<Arguments> outcomes() {
     return Stream.of(
-      Arguments.of(UploadsStatusEnum.UPLOADED, IngestionFlowFileStatus.UPLOADED, null, null, WAITING_PU),
-      Arguments.of(UploadsStatusEnum.PROCESSING, IngestionFlowFileStatus.PROCESSING, 10L, 3L, WAITING_PU),
-      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.WAITING_FILE, null, null, WAITING_PU),
-      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED, 10L, 10L, COMPLETED),
-      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.WARNING, 10L, 8L, WARNING),
-      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.WARNING, 10L, 0L, FAILED),
-      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED, 0L, 0L, COMPLETED),
+      Arguments.of(UploadsStatusEnum.UPLOADED, IngestionFlowFileStatus.UPLOADED, null, null),
+      Arguments.of(UploadsStatusEnum.PROCESSING, IngestionFlowFileStatus.PROCESSING, 10L, 3L),
+      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.WAITING_FILE, null, null),
+      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED, 10L, 10L),
+      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.WARNING, 10L, 8L),
+      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.WARNING, 10L, 0L),
+      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED, 0L, 0L),
       Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED,
-        (long) Integer.MAX_VALUE, (long) Integer.MAX_VALUE, COMPLETED),
+        (long) Integer.MAX_VALUE, (long) Integer.MAX_VALUE),
       Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED,
-        (long) Integer.MAX_VALUE + 1, (long) Integer.MAX_VALUE + 1, COMPLETED),
+        (long) Integer.MAX_VALUE + 1, (long) Integer.MAX_VALUE + 1),
       Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED,
-        Long.MAX_VALUE, Long.MAX_VALUE, COMPLETED),
-      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED, null, null, COMPLETED),
-      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.WARNING, 10L, null, FAILED),
-      Arguments.of(UploadsStatusEnum.COMPLETED, IngestionFlowFileStatus.COMPLETED, null, 0L, COMPLETED),
-      Arguments.of(UploadsStatusEnum.ERROR, IngestionFlowFileStatus.ERROR, null, null, FAILED),
-      Arguments.of(UploadsStatusEnum.PROCESSING, IngestionFlowFileStatus.ERROR, 10L, 2L, WAITING_PU)
+        Long.MAX_VALUE, Long.MAX_VALUE),
+      Arguments.of(UploadsStatusEnum.ERROR, IngestionFlowFileStatus.ERROR, null, null),
+      Arguments.of(UploadsStatusEnum.PROCESSING, IngestionFlowFileStatus.ERROR, 10L, 2L)
     );
+  }
+
+  private MigrationFileExecutionDetailStatus expectedDetailStatus(IngestionFlowFileStatus status) {
+    return switch (status) {
+      case UPLOADED, PROCESSING, WAITING_FILE -> MigrationFileExecutionDetailStatus.WAITING_PU;
+      case COMPLETED -> MigrationFileExecutionDetailStatus.COMPLETED;
+      case WARNING -> MigrationFileExecutionDetailStatus.PARTIAL;
+      case ERROR -> MigrationFileExecutionDetailStatus.FAILED;
+    };
   }
 
   @Test
@@ -215,17 +214,17 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
   @ParameterizedTest
   @MethodSource("missingCounts")
-  void givenPreviousCountsWhenRecordTransferOutcomeThenUsesOnlyCurrentCounts(
-    Long total, Long accepted, MigrationFileExecutionStatus expected
-  ) {
+  void givenMissingCurrentCountsWhenRecordTransferOutcomeThenPersistsForFinalization(Long total, Long accepted) {
     MigrationFileExecutionDetail original = localDetail(IngestionFlowFileStatus.PROCESSING, 10L, 3L);
     prepare(List.of(original));
     when(fileRepositoryMock.save(file)).thenReturn(file);
+    Uploads upload = upload(UploadsStatusEnum.COMPLETED);
+    List<UploadDetails> details =
+      List.of(detail(IngestionFlowFileStatus.COMPLETED, total, accepted));
 
-    service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED),
-      List.of(detail(IngestionFlowFileStatus.COMPLETED, total, accepted)));
+    service.recordTransferOutcome(FILE_ID, upload, details);
 
-    assertEquals(expected, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(total, original.getNumTotalRows());
     assertEquals(accepted, original.getNumCorrectlyImportedRows());
     verifyReads();
@@ -235,9 +234,9 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
   static Stream<Arguments> missingCounts() {
     return Stream.of(
-      Arguments.of(null, null, COMPLETED),
-      Arguments.of(10L, null, FAILED),
-      Arguments.of(null, 0L, COMPLETED)
+      Arguments.of(null, null),
+      Arguments.of(10L, null),
+      Arguments.of(null, 0L)
     );
   }
 
@@ -304,7 +303,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
     assertSame(file, service.recordTransferOutcome(FILE_ID, upload, details));
 
-    assertEquals(COMPLETED, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(originalId, original.getId());
     assertEquals(124L, original.getUploadDetailId());
     verifyReads();
@@ -321,7 +320,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED),
       List.of(detail(IngestionFlowFileStatus.COMPLETED, 10L, 10L).fileSize(501L)));
 
-    assertEquals(COMPLETED, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(501L, original.getFileSize());
     assertEquals(10L, original.getNumCorrectlyImportedRows());
     verifyReads();
@@ -432,7 +431,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2),
       List.of(secondSnapshot, firstSnapshot));
 
-    assertEquals(WARNING, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     verifyReads();
     List<MigrationFileExecutionDetail> saved = List.of(first, second);
     verify(detailRepositoryMock).saveAll(saved);
@@ -442,6 +441,28 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     assertEquals(List.of(123L, 124L), saved.stream().map(MigrationFileExecutionDetail::getUploadDetailId).toList());
     assertEquals(ACCEPTED_AT.minusHours(1), first.getCreationDate());
     assertEquals(ACCEPTED_AT.minusHours(1), second.getCreationDate());
+    verify(fileRepositoryMock).save(file);
+  }
+
+  @Test
+  void givenOneFullyRejectedDetailWhenRecordTransferOutcomeThenFailsDespiteAcceptedRowsInSibling() {
+    MigrationFileExecutionDetail accepted = exportedDetail();
+    MigrationFileExecutionDetail rejected = exportedDetail("IPA_TEST_3-organizations.csv");
+    prepare(List.of(accepted, rejected));
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+    List<UploadDetails> details = List.of(
+      detail(IngestionFlowFileStatus.COMPLETED, 1L, 1L),
+      detail(IngestionFlowFileStatus.COMPLETED, 100L, 0L)
+        .fileName(rejected.getFileName()).uploadDetailId(124L)
+    );
+
+    service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2), details);
+
+    assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, accepted.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, rejected.getStatus());
+    verifyReads();
+    verify(detailRepositoryMock).saveAll(List.of(accepted, rejected));
     verify(fileRepositoryMock).save(file);
   }
 
@@ -523,7 +544,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
-  void givenPuUploadErrorWhenRecordTransferOutcomeThenMarksMissingDetailsAndPreservesCompletedOnes() {
+  void givenPuUploadErrorWithoutDetailsWhenRecordTransferOutcomeThenDefersOutcomeAndPreservesDetails() {
     MigrationFileExecutionDetail waiting = exportedDetail();
     MigrationFileExecutionDetail completed = exportedDetail("IPA_TEST_3-organizations.csv");
     completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
@@ -534,12 +555,11 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
     service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.ERROR), List.of());
 
-    assertEquals(FAILED, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     verifyReads();
-    verify(detailRepositoryMock).saveAll(List.of(waiting, completed));
     assertEquals(DETAIL_ID, waiting.getId());
     assertEquals("IPA_TEST_2", waiting.getIpaCode());
-    assertEquals(MigrationFileExecutionDetailStatus.MISSING_PU_DETAIL, waiting.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, waiting.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
     verify(fileRepositoryMock).save(file);
   }
@@ -590,8 +610,9 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   @ParameterizedTest
   @MethodSource("incrementalOutcomes")
   void givenMixedProcessingDetailsWhenRecordTransferOutcomeThenPersistsObservationsUntilUploadCompletes(
-    IngestionFlowFileStatus finalStatus, Long accepted,
-    MigrationFileExecutionDetailStatus expectedDetailStatus, MigrationFileExecutionStatus expectedFileStatus
+    IngestionFlowFileStatus finalStatus,
+    Long accepted,
+    MigrationFileExecutionDetailStatus expectedDetailStatus
   ) {
     MigrationFileExecutionDetail first = exportedDetail();
     MigrationFileExecutionDetail second = exportedDetail("IPA_TEST_3-organizations.csv");
@@ -622,7 +643,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2),
       List.of(finalDetail, completed));
 
-    assertEquals(expectedFileStatus, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(expectedDetailStatus, first.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, second.getStatus());
     assertEquals(124L, second.getUploadDetailId());
@@ -635,9 +656,9 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
   static Stream<Arguments> incrementalOutcomes() {
     return Stream.of(
-      Arguments.of(IngestionFlowFileStatus.COMPLETED, 10L, MigrationFileExecutionDetailStatus.COMPLETED, COMPLETED),
-      Arguments.of(IngestionFlowFileStatus.WARNING, 8L, MigrationFileExecutionDetailStatus.PARTIAL, WARNING),
-      Arguments.of(IngestionFlowFileStatus.ERROR, 2L, MigrationFileExecutionDetailStatus.FAILED, FAILED)
+      Arguments.of(IngestionFlowFileStatus.COMPLETED, 10L, MigrationFileExecutionDetailStatus.COMPLETED),
+      Arguments.of(IngestionFlowFileStatus.WARNING, 8L, MigrationFileExecutionDetailStatus.PARTIAL),
+      Arguments.of(IngestionFlowFileStatus.ERROR, 2L, MigrationFileExecutionDetailStatus.FAILED)
     );
   }
 
@@ -734,16 +755,19 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
-  void givenSparseTerminalDetailWhenRecordTransferOutcomeThenReplacesPreviousValuesWithCurrentSnapshot() {
+  void givenTerminalDetailWithMissingCountsWhenRecordTransferOutcomeThenPersistsForFinalization() {
     MigrationFileExecutionDetail original = localDetail(IngestionFlowFileStatus.PROCESSING, 10L, 3L);
     original.setErrorDescription("Previously reported");
     prepare(List.of(original));
+    Uploads upload = upload(UploadsStatusEnum.COMPLETED);
+    List<UploadDetails> details =
+      List.of(detail(IngestionFlowFileStatus.WARNING, null, 8L).discardFileName(null));
+
     when(fileRepositoryMock.save(file)).thenReturn(file);
 
-    service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED),
-      List.of(detail(IngestionFlowFileStatus.WARNING, null, 8L).discardFileName(null)));
+    service.recordTransferOutcome(FILE_ID, upload, details);
 
-    assertEquals(WARNING, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.PARTIAL, original.getStatus());
     assertNull(original.getNumTotalRows());
     assertEquals(8L, original.getNumCorrectlyImportedRows());
@@ -783,7 +807,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED).numTotalFiles(2),
       List.of(secondResult, firstResult));
 
-    assertEquals(WARNING, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(123L, first.getUploadDetailId());
     assertEquals(124L, second.getUploadDetailId());
     assertEquals("first/" + FILE_NAME, first.getFileName());
@@ -882,16 +906,16 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     service.recordTransferOutcome(FILE_ID, upload, snapshot);
     service.recordTransferOutcome(FILE_ID, upload, snapshot);
 
-    assertEquals(FAILED, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.FAILED, first.getStatus());
-    assertEquals(MigrationFileExecutionDetailStatus.FAILED, second.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, second.getStatus());
     assertEquals(124L, second.getUploadDetailId());
     assertEquals(5L, second.getNumTotalRows());
     assertEquals(1L, second.getNumCorrectlyImportedRows());
     verify(fileRepositoryMock, times(2)).findById(FILE_ID);
     verify(detailRepositoryMock, times(2)).findAllByMigrationFileExecutionId(FILE_ID);
-    verify(detailRepositoryMock).saveAll(List.of(first, second));
-    verify(fileRepositoryMock).save(file);
+    verify(detailRepositoryMock, times(2)).saveAll(List.of(first, second));
+    verify(fileRepositoryMock, times(2)).save(file);
   }
 
   @Test
@@ -945,7 +969,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     service.recordTransferOutcome(FILE_ID, upload, List.of(observed));
     service.recordTransferOutcome(FILE_ID, upload, List.of(observed));
 
-    assertEquals(COMPLETED, file.getStatus());
+    assertEquals(WAITING_PU, file.getStatus());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, original.getStatus());
     assertEquals(originalId, original.getId());
     assertEquals(exportedFileName, original.getFileName());
@@ -955,8 +979,8 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     assertNull(original.getErrorDescription());
     verify(fileRepositoryMock, times(2)).findById(FILE_ID);
     verify(detailRepositoryMock, times(2)).findAllByMigrationFileExecutionId(FILE_ID);
-    verify(detailRepositoryMock).saveAll(List.of(original));
-    verify(fileRepositoryMock).save(file);
+    verify(detailRepositoryMock, times(2)).saveAll(List.of(original));
+    verify(fileRepositoryMock, times(2)).save(file);
   }
 
   static Stream<Arguments> migrationFileNames() {
