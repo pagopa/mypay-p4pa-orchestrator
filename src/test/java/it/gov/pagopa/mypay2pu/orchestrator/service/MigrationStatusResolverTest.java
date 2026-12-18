@@ -4,19 +4,24 @@ import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationStatusDto;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
-import java.util.List;
-import java.util.stream.Stream;
+import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationStatusMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.time.LocalDateTime;
+import java.time.Month;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
 
 class MigrationStatusResolverTest {
 
@@ -44,6 +49,42 @@ class MigrationStatusResolverTest {
       file(MigrationFileType.ORG_SIL_SERVICES, MigrationFileExecutionStatus.WARNING)));
 
     assertEquals(MigrationExecutionStatus.WARNING, result);
+  }
+
+  @Test
+  void givenFailedAndWaitingFilesWhenResolveTransferStatusThenRemainsRunning() {
+    MigrationExecution execution = execution(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES);
+    List<MigrationFileExecution> files = List.of(
+      file(MigrationFileType.ORGANIZATIONS, MigrationFileExecutionStatus.FAILED),
+      file(MigrationFileType.ORG_SIL_SERVICES, MigrationFileExecutionStatus.WAITING_PU)
+    );
+
+    assertEquals(MigrationExecutionStatus.RUNNING, resolver.resolveTransferStatus(execution, files));
+  }
+
+  @Test
+  void givenFailedFileAndWaitingSiblingWhenMapMigrationStatusThenKeepsTransferPhaseRunning() {
+    MigrationExecution execution = execution(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES);
+    List<MigrationFileExecution> files = List.of(
+      MigrationFileExecution.builder()
+        .id(UUID.randomUUID())
+        .fileType(MigrationFileType.ORGANIZATIONS)
+        .status(MigrationFileExecutionStatus.FAILED)
+        .extractionCompletedAt(LocalDateTime.of(2026, Month.NOVEMBER, 18, 12, 0))
+        .build(),
+      MigrationFileExecution.builder()
+        .id(UUID.randomUUID())
+        .fileType(MigrationFileType.ORG_SIL_SERVICES)
+        .status(MigrationFileExecutionStatus.WAITING_PU)
+        .extractionCompletedAt(LocalDateTime.of(2026, Month.NOVEMBER, 18, 12, 0))
+        .build()
+    );
+    MigrationStatusMapper mapper = new MigrationStatusMapper(resolver);
+
+    MigrationStatusDto status = mapper.toMigrationStatusDto(execution, files, Map.of());
+
+    assertEquals(MigrationExecutionStatus.RUNNING, status.getTransferPhase().getStatus());
+    assertEquals(MigrationExecutionStatus.COMPLETED, status.getExportPhase().getStatus());
   }
 
   @Test
@@ -139,4 +180,5 @@ class MigrationStatusResolverTest {
   private static MigrationFileExecution file(MigrationFileType fileType, MigrationFileExecutionStatus status) {
     return MigrationFileExecution.builder().fileType(fileType).status(status).build();
   }
+
 }

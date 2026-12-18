@@ -14,16 +14,25 @@ import org.springframework.stereotype.Component;
 @Component
 public class MigrationStatusResolver {
 
+  private static final Set<MigrationFileExecutionStatus> TERMINAL_FILE_STATUSES = Set.of(
+    MigrationFileExecutionStatus.COMPLETED,
+    MigrationFileExecutionStatus.WARNING,
+    MigrationFileExecutionStatus.FAILED
+  );
+
   public MigrationExecutionStatus resolveTransferStatus(MigrationExecution execution, List<MigrationFileExecution> files) {
     if (execution.getAction() == MigrationAction.EXPORT) {
       return MigrationExecutionStatus.RUNNING;
     }
-    if (files.stream().anyMatch(file -> file.getStatus() == MigrationFileExecutionStatus.FAILED)) {
+    if (execution.getStatus() == MigrationExecutionStatus.FAILED) {
       return MigrationExecutionStatus.FAILED;
     }
-    if (!hasAllSelectedFiles(execution, files) || !files.stream().allMatch(this::isSuccessfulFile)) {
-      return execution.getStatus() == MigrationExecutionStatus.FAILED
-        ? MigrationExecutionStatus.FAILED : MigrationExecutionStatus.RUNNING;
+    if (!hasAllSelectedFiles(execution, files)
+      || files.stream().anyMatch(file -> !TERMINAL_FILE_STATUSES.contains(file.getStatus()))) {
+      return MigrationExecutionStatus.RUNNING;
+    }
+    if (files.stream().anyMatch(file -> file.getStatus() == MigrationFileExecutionStatus.FAILED)) {
+      return MigrationExecutionStatus.FAILED;
     }
     return files.stream().anyMatch(file -> file.getStatus() == MigrationFileExecutionStatus.WARNING)
       ? MigrationExecutionStatus.WARNING : MigrationExecutionStatus.COMPLETED;
