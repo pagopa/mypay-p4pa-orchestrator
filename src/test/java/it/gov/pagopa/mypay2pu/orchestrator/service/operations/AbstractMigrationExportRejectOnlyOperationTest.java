@@ -171,8 +171,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     MigrationFileExecutionDetail second = detail("IPA2");
     Path firstDirectory = Files.createDirectory(temporaryDirectory.resolve("first"));
     Path secondDirectory = Files.createDirectory(temporaryDirectory.resolve("second"));
-    Path firstCsv = Files.writeString(firstDirectory.resolve("first.csv"), "Ipa Code;iuv\nIPA1;A\nIPA1;A\nIPA1;B\n");
-    Path secondCsv = Files.writeString(secondDirectory.resolve("second.csv"), "Ipa Code;iuv\nIPA2;C\n");
+    Path firstCsv = Files.writeString(firstDirectory.resolve("first.csv"), "Ipa Code;iud\nIPA1;A\nIPA1;A\nIPA1;B\n");
+    Path secondCsv = Files.writeString(secondDirectory.resolve("second.csv"), "Ipa Code;iud\nIPA2;C\n");
     UUID firstId = UUID.randomUUID();
     UUID secondId = UUID.randomUUID();
     MigrationRequestDto request = request().period(new PeriodDto(FROM, TO)).ipaCodes(List.of("ORIGINAL"));
@@ -290,7 +290,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     Path zipPath = discards.resolve("discard.zip");
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipPath))) {
       zip.putNextEntry(new ZipEntry("discard.csv"));
-      zip.write(("Ipa Code;iuv\n" + (valid ? "IPA1;A\n" : "")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      zip.write(("Ipa Code;iud\n" + (valid ? "IPA1;A\n" : "")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
       zip.closeEntry();
     }
     var foldersProperties = new FoldersProperties(tmp.toString());
@@ -376,8 +376,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> invalidDiscards() {
     return Stream.of(
-      Arguments.of("IPA1", "Ipa Code;iuv\n", "INVALID_REJECT_LOGICAL_KEY"),
-      Arguments.of(" ", "Ipa Code;iuv\nIPA1;A\n", "INVALID_REJECT_IPA")
+      Arguments.of("IPA1", "Ipa Code;iud\n", "INVALID_REJECT_LOGICAL_KEY"),
+      Arguments.of(" ", "Ipa Code;iud\nIPA1;A\n", "INVALID_REJECT_IPA")
     );
   }
 
@@ -405,7 +405,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> mappings() {
     return Stream.of(
-      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iud\nIPA;IUd1\n", "IUD1"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iud\nIPA;IUD1\n", "IUD1"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA; IUV1 \nIPA;IUV2\nIPA;IUV1\n", "IUV1,IUV2"),
       Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\n CODE1 ;IPA\nCODE2;IPA\n", "CODE1,CODE2"),
       Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\nCODE1;IPA\n", "CODE1"),
