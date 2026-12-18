@@ -3,6 +3,7 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.operations.orgsilservices;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransferService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationOutcomeFinalizationService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationToolkitSharedFolderService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.TransferOutcomeCollector;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.AbstractMigrationTransferOperation;
@@ -15,8 +16,10 @@ public class OrgSilServicesMigrationTransferOperation extends AbstractMigrationT
     MigrationFileExecutionTransferService transferService,
     MigrationToolkitSharedFolderService archiveService,
     PuMigrationService puMigrationService,
-    TransferOutcomeCollector transferOutcomeCollector
+    TransferOutcomeCollector transferOutcomeCollector,
+    MigrationOutcomeFinalizationService outcomeFinalizationService
   ) {
-    super(MigrationFileType.ORG_SIL_SERVICES, transferService, archiveService, puMigrationService, transferOutcomeCollector);
+    super(MigrationFileType.ORG_SIL_SERVICES, transferService, archiveService, puMigrationService,
+      transferOutcomeCollector, outcomeFinalizationService);
   }
 }
