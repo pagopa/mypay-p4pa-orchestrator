@@ -38,6 +38,10 @@ public class MigrationStatusResolver {
       ? MigrationExecutionStatus.WARNING : MigrationExecutionStatus.COMPLETED;
   }
 
+  public boolean isTerminalFileStatus(MigrationFileExecutionStatus status) {
+    return TERMINAL_FILE_STATUSES.contains(status);
+  }
+
   public boolean hasAllSelectedFiles(MigrationExecution execution, List<MigrationFileExecution> files) {
     Set<MigrationFileType> fileTypes = files.stream().map(MigrationFileExecution::getFileType).collect(Collectors.toSet());
     Set<MigrationFileType> selectedTypes = Set.copyOf(execution.getFileTypes());

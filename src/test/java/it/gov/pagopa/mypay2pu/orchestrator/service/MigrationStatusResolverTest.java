@@ -41,6 +41,18 @@ class MigrationStatusResolverTest {
   }
 
   @Test
+  void givenTerminalFileStatusesWhenIsTerminalFileStatusThenReturnsTrue() {
+    assertTrue(resolver.isTerminalFileStatus(MigrationFileExecutionStatus.COMPLETED));
+    assertTrue(resolver.isTerminalFileStatus(MigrationFileExecutionStatus.WARNING));
+    assertTrue(resolver.isTerminalFileStatus(MigrationFileExecutionStatus.FAILED));
+  }
+
+  @Test
+  void givenWaitingPuFileStatusWhenIsTerminalFileStatusThenReturnsFalse() {
+    assertFalse(resolver.isTerminalFileStatus(MigrationFileExecutionStatus.WAITING_PU));
+  }
+
+  @Test
   void givenCompletedAndWarningFilesWhenResolveTransferStatusThenReturnsWarning() {
     MigrationExecution execution = execution(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES);
 
