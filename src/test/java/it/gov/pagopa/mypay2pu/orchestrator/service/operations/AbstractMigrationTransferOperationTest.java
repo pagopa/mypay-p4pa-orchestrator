@@ -123,15 +123,16 @@ class AbstractMigrationTransferOperationTest {
     MigrationFileExecution file = acceptedUploadExecution(
       exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip")
     );
+    MigrationFileExecution secondFile = acceptedUploadExecution(
+      exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations-second.zip")
+    );
     when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
-      .thenReturn(List.of(file));
+      .thenReturn(List.of(file, secondFile));
     when(outcomeFinalizationServiceMock.finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
       .thenReturn(List.of(file));
-    when(outcomeFinalizationServiceMock.finalizeNode(MIGRATION_ID, MigrationFileType.ORG_SIL_SERVICES))
-      .thenReturn(List.of());
     AbstractMigrationTransferOperation parent = operation(MigrationFileType.ORGANIZATIONS);
 
-    new MigrationPlanExecutorService(Tracer.NOOP, outcomeFinalizationServiceMock).execute(request, Map.of(
+    new MigrationPlanExecutorService(Tracer.NOOP).execute(request, Map.of(
       MigrationFileType.ORGANIZATIONS, parent,
       MigrationFileType.ORG_SIL_SERVICES, childOperationMock
     ));
@@ -140,9 +141,9 @@ class AbstractMigrationTransferOperationTest {
       outcomeFinalizationServiceMock, childOperationMock);
     order.verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     order.verify(transferOutcomeCollectorMock).collect(same(file));
+    order.verify(transferOutcomeCollectorMock).collect(same(secondFile));
     order.verify(outcomeFinalizationServiceMock).finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     order.verify(childOperationMock).execute(request);
-    order.verify(outcomeFinalizationServiceMock).finalizeNode(MIGRATION_ID, MigrationFileType.ORG_SIL_SERVICES);
     verifyNoInteractions(puMigrationServiceMock);
   }
 
@@ -160,7 +161,7 @@ class AbstractMigrationTransferOperationTest {
     AbstractMigrationTransferOperation parent = operation(MigrationFileType.ORGANIZATIONS);
     ConflictException failure = new ConflictException("TRANSFER_OUTCOME_PU_FAILED", "PU processing failed");
     doThrow(failure).when(transferOutcomeCollectorMock).collect(same(file));
-    MigrationPlanExecutorService executor = new MigrationPlanExecutorService(Tracer.NOOP, outcomeFinalizationServiceMock);
+    MigrationPlanExecutorService executor = new MigrationPlanExecutorService(Tracer.NOOP);
     Map<MigrationFileType, MigrationOperation> operations = Map.of(
       MigrationFileType.ORGANIZATIONS, parent,
       MigrationFileType.ORG_SIL_SERVICES, childOperationMock
@@ -172,6 +173,32 @@ class AbstractMigrationTransferOperationTest {
     verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
     verify(transferOutcomeCollectorMock).collect(same(file));
     verifyNoInteractions(childOperationMock, puMigrationServiceMock);
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = MigrationAction.class, names = {"TRANSFER", "COMPLETE"})
+  void givenFailedFinalizedOutcomeWhenExecuteThenThrowsBeforeReturning(MigrationAction action) {
+    MigrationFileExecution pending = acceptedUploadExecution(
+      exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip")
+    );
+    MigrationFileExecution failed = exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip");
+    failed.setStatus(MigrationFileExecutionStatus.FAILED);
+    failed.setUploadId(42L);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(pending));
+    when(outcomeFinalizationServiceMock.finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(failed));
+    AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
+    MigrationRequestDto request = request(List.of("ORG_IPA")).action(action);
+
+    ConflictException failure = assertThrows(ConflictException.class,
+      () -> transferOperation.execute(request));
+
+    assertEquals("TRANSFER_OUTCOME_DETAIL_FAILED", failure.getCode());
+    verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+    InOrder order = inOrder(transferOutcomeCollectorMock, outcomeFinalizationServiceMock);
+    order.verify(transferOutcomeCollectorMock).collect(same(pending));
+    order.verify(outcomeFinalizationServiceMock).finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
   }
 
   @Test
@@ -931,7 +958,8 @@ class AbstractMigrationTransferOperationTest {
         new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString()))
       ),
       puMigrationServiceMock,
-      transferOutcomeCollectorMock
+      transferOutcomeCollectorMock,
+      outcomeFinalizationServiceMock
     ) { };
   }
 

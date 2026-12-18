@@ -2,6 +2,7 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.operations;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
@@ -9,6 +10,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransferService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationOutcomeFinalizationService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationToolkitSharedFolderService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.TransferOutcomeCollector;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
@@ -37,17 +39,20 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
   private final MigrationToolkitSharedFolderService archiveService;
   private final PuMigrationService puMigrationService;
   private final TransferOutcomeCollector transferOutcomeCollector;
+  private final MigrationOutcomeFinalizationService outcomeFinalizationService;
 
   protected AbstractMigrationTransferOperation(MigrationFileType fileType,
                                                MigrationFileExecutionTransferService transferService,
                                                MigrationToolkitSharedFolderService archiveService,
                                                PuMigrationService puMigrationService,
-                                               TransferOutcomeCollector transferOutcomeCollector) {
+                                               TransferOutcomeCollector transferOutcomeCollector,
+                                               MigrationOutcomeFinalizationService outcomeFinalizationService) {
     this.fileType = Objects.requireNonNull(fileType, "fileType");
     this.transferService = Objects.requireNonNull(transferService, "transferService");
     this.archiveService = Objects.requireNonNull(archiveService, "archiveService");
     this.puMigrationService = Objects.requireNonNull(puMigrationService, "puMigrationService");
     this.transferOutcomeCollector = Objects.requireNonNull(transferOutcomeCollector, "transferOutcomeCollector");
+    this.outcomeFinalizationService = Objects.requireNonNull(outcomeFinalizationService, "outcomeFinalizationService");
   }
 
   @Override
@@ -88,6 +93,16 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
           "File type %s for migration %s is not ready for transfer (status=%s)"
             .formatted(fileType, migrationId, fileExecution.getStatus())
         );
+      }
+    }
+
+    if (request.getAction() == MigrationAction.TRANSFER || request.getAction() == MigrationAction.COMPLETE) {
+      for (MigrationFileExecution file : outcomeFinalizationService.finalizeNode(migrationId, fileType)) {
+        if (file.getStatus() == MigrationFileExecutionStatus.FAILED) {
+          throw new ConflictException(
+            "TRANSFER_OUTCOME_DETAIL_FAILED",
+            "Transfer details failed for execution " + file.getId() + " and upload " + file.getUploadId());
+        }
       }
     }
   }

@@ -6,7 +6,6 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
-import java.util.UUID;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationExportOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.MigrationTransferOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.organizations.OrganizationsMigrationExportRejectionOnlyOperation;
@@ -52,8 +51,6 @@ class MigrationFacadeServiceTest {
   private MigrationTransferOperation orgSilServicesTransferMock;
   @Mock
   private MigrationTransferOperation debtPositionsTransferMock;
-  @Mock
-  private MigrationOutcomeFinalizationService outcomeFinalizationServiceMock;
 
   private MigrationFacadeService facade;
 
@@ -79,7 +76,7 @@ class MigrationFacadeServiceTest {
     ));
 
     facade = new MigrationFacadeService(
-      new MigrationPlanExecutorService(Tracer.NOOP, outcomeFinalizationServiceMock), applicationContextMock);
+      new MigrationPlanExecutorService(Tracer.NOOP), applicationContextMock);
   }
 
   @AfterEach
@@ -92,23 +89,18 @@ class MigrationFacadeServiceTest {
       debtPositionsExportMock,
       organizationsTransferMock,
       orgSilServicesTransferMock,
-      debtPositionsTransferMock,
-      outcomeFinalizationServiceMock
+      debtPositionsTransferMock
     );
   }
 
   @Test
   void givenTransferSelectionWhenExecuteThenInvokeOnlySelectedTransferOperation() {
-    UUID migrationId = UUID.randomUUID();
     MigrationRequestDto request = request(MigrationAction.TRANSFER,
-      MigrationFileType.DEBT_POSITIONS).migrationId(migrationId);
-    when(outcomeFinalizationServiceMock.finalizeNode(migrationId, MigrationFileType.DEBT_POSITIONS))
-      .thenReturn(List.of());
+      MigrationFileType.DEBT_POSITIONS);
 
     facade.execute(request);
 
     verify(debtPositionsTransferMock).execute(same(request));
-    verify(outcomeFinalizationServiceMock).finalizeNode(migrationId, MigrationFileType.DEBT_POSITIONS);
   }
 
   @Test
@@ -161,13 +153,7 @@ class MigrationFacadeServiceTest {
     MigrationRequestDto request = request(MigrationAction.COMPLETE,
       MigrationFileType.ORGANIZATIONS,
       MigrationFileType.ORG_SIL_SERVICES)
-      .orchestrationMode(mode)
-      .migrationId(UUID.randomUUID());
-    UUID migrationId = request.getMigrationId();
-    when(outcomeFinalizationServiceMock.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS))
-      .thenReturn(List.of());
-    when(outcomeFinalizationServiceMock.finalizeNode(migrationId, MigrationFileType.ORG_SIL_SERVICES))
-      .thenReturn(List.of());
+      .orchestrationMode(mode);
 
     facade.execute(request);
 
@@ -181,8 +167,6 @@ class MigrationFacadeServiceTest {
     order.verify(organizationsTransferMock).execute(same(request));
     order.verify(orgSilServicesExportMock).execute(same(request));
     order.verify(orgSilServicesTransferMock).execute(same(request));
-    verify(outcomeFinalizationServiceMock).finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
-    verify(outcomeFinalizationServiceMock).finalizeNode(migrationId, MigrationFileType.ORG_SIL_SERVICES);
   }
 
   private MigrationRequestDto request(MigrationAction action, MigrationFileType... fileTypes) {

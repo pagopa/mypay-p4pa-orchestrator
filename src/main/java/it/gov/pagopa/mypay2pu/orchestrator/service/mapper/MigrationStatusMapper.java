@@ -32,12 +32,6 @@ public class MigrationStatusMapper {
   private static final String PU_OUTCOME_FAILURE = "TRANSFER_OUTCOME_PU_FAILED";
   private final MigrationStatusResolver migrationStatusResolver;
 
-  private static final Set<MigrationFileExecutionStatus> TERMINAL_FILE_STATUSES = EnumSet.of(
-    MigrationFileExecutionStatus.COMPLETED,
-    MigrationFileExecutionStatus.WARNING,
-    MigrationFileExecutionStatus.FAILED
-  );
-
   private static final Set<MigrationFileExecutionDetailStatus> TERMINAL_DETAIL_STATUSES = EnumSet.of(
     MigrationFileExecutionDetailStatus.COMPLETED,
     MigrationFileExecutionDetailStatus.PARTIAL,
@@ -178,7 +172,7 @@ public class MigrationStatusMapper {
   }
 
   private boolean hasFinalTransferOutcome(MigrationFileExecution file, List<MigrationFileExecutionDetail> details) {
-    return TERMINAL_FILE_STATUSES.contains(file.getStatus())
+    return migrationStatusResolver.isTerminalFileStatus(file.getStatus())
       && !hasTechnicalFailure(file)
       && !details.isEmpty()
       && details.stream().allMatch(detail -> TERMINAL_DETAIL_STATUSES.contains(detail.getStatus())
