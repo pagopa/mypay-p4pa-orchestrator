@@ -16,6 +16,7 @@ import org.springframework.test.web.client.response.MockRestResponseCreators;
 import org.springframework.web.client.RestClient;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -74,7 +75,7 @@ public abstract class BaseApiHolderTest {
     }
 
     String expectedApplicationName = apiPackage
-      .replaceFirst("it\\.gov\\.pagopa\\.(pu\\.)?", "")
+      .replaceFirst("it\\.gov\\.pagopa\\.(mypay2pu\\.)?", "")
       .replace(".", "");
     for (String applicationName : List.of(errorHandler.getApplicationName(), bodyPrinter.getApplicationName())) {
       Assertions.assertEquals(
@@ -94,10 +95,17 @@ public abstract class BaseApiHolderTest {
       .mapToObj(i -> "accessToken" + i)
       .toList();
 
-    accessTokens.forEach(accessToken -> server
-      .expect(ExpectedCount.once(), anything())
-      .andExpect(header(authHeader, (authType == AUTH_TYPE.BEARER ? "Bearer " : "") + accessToken))
-      .andRespond(MockRestResponseCreators.withNoContent()));
+    accessTokens.forEach(accessToken -> {
+      String auth = switch (authType) {
+        case BEARER -> "Bearer " + accessToken;
+        case BASIC -> "Basic " + Base64.getEncoder().encodeToString(accessToken.getBytes());
+        default -> accessToken;
+      };
+      server
+        .expect(ExpectedCount.once(), anything())
+        .andExpect(header(authHeader, auth))
+        .andRespond(MockRestResponseCreators.withNoContent());
+    });
 
     try (ExecutorService executorService = Executors.newFixedThreadPool(10)) {
       executorService.invokeAll(accessTokens.stream()
