@@ -21,21 +21,11 @@ public class PuMigrationApisHolder {
             RestClient.Builder restClientBuilder,
             JsonMapper jsonMapper
     ) {
-        RestTemplate restTemplate = restTemplateBuilder.build();
-        ApiClient apiClient = new ApiClient(restTemplate);
+        RestClient restClient = clientConfig.buildRestClient(restClientBuilder, new HttpClientErrorJsonBodyHandler<>(jsonMapper, "PU-MIGRATION",
+                ErrorDTO.class, errorDTO -> errorDTO.getCode().getValue(), ErrorDTO::getMessage));
+        ApiClient apiClient = new ApiClient(restClient);
         apiClient.setBasePath(clientConfig.getBaseUrl());
         apiClient.setBearerToken(bearerTokenHolder::get);
-        apiClient.setMaxAttemptsForRetry(Math.max(1, clientConfig.getMaxAttempts()));
-        apiClient.setWaitTimeMillis(clientConfig.getWaitTimeMillis());
-
-        restTemplate.setErrorHandler(new HttpClientErrorJsonBodyHandler<>(
-                jsonMapper,
-                "PU-MIGRATION",
-                clientConfig.isPrintBodyWhenError(),
-                ErrorDTO.class,
-                errorDTO -> errorDTO.getCode().getValue(),
-                ErrorDTO::getMessage
-        ));
 
         this.migrationFileApi = new MigrationFileApi(apiClient);
     }

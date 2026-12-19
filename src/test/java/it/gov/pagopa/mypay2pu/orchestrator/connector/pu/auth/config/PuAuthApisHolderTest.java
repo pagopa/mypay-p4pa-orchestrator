@@ -8,48 +8,44 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class PuAuthApisHolderTest extends BaseApiHolderTest {
-    @Mock
-    private RestTemplateBuilder restTemplateBuilderMock;
 
-    private PuAuthApisHolder puAuthApisHolder;
-    private PuAuthApiClientConfig apiClientConfig;
+  private PuAuthApisHolder puAuthApisHolder;
+  private PuAuthApiClientConfig apiClientConfig;
 
-    @BeforeEach
-    void setUp() {
-        Mockito.when(restTemplateBuilderMock.build()).thenReturn(restTemplateMock);
-        Mockito.when(restTemplateMock.getUriTemplateHandler()).thenReturn(new DefaultUriBuilderFactory());
+  @BeforeEach
+  void setUp() {
+    apiClientConfig = PuAuthApiClientConfig.builder()
+      .baseUrl("http://example.com")
+      .maxAttempts(3)
+      .printBodyWhenError(true)
+      .build();
 
-        apiClientConfig = PuAuthApiClientConfig.builder()
-                .baseUrl("http://example.com")
-                .maxAttempts(3)
-                .build();
+    puAuthApisHolder = new PuAuthApisHolder(apiClientConfig, restClientBuilder);
 
-        puAuthApisHolder = new PuAuthApisHolder(apiClientConfig, restClientBuilder);
-    }
+    verifyApplicationNameConfiguration(puAuthApisHolder.getAuthnApi(null));
+  }
 
-    @AfterEach
-    void verifyNoMoreInteractions() {
-        Mockito.verifyNoMoreInteractions(
-                restTemplateBuilderMock,
-                restTemplateMock
-        );
-    }
+  @Test
+  void testRetryConfiguration() {
+    assertRetry(apiClientConfig,
+      accessToken -> puAuthApisHolder.getAuthnApi(accessToken)
+        .getUserInfo()
+    );
+  }
 
-    @Test
-    void testRetryConfiguration() {
-        assertRetry(apiClientConfig,
-                accessToken -> puAuthApisHolder.getAuthnApi(accessToken)
-                        .getUserInfo(),
-                new ParameterizedTypeReference<>() {}
-        );
-    }
+  @Test
+  void testClientErrorHandling() {
+    assertClientErrorTranscodedWithoutRetry(
+      accessToken -> puAuthApisHolder.getAuthnApi(accessToken)
+        .getUserInfo()
+    );
+  }
 
-    @Test
-    void whenGetAuthnApiThenAuthenticationShouldBeSetInThreadSafeMode() throws InterruptedException {
-        assertAuthenticationShouldBeSetInThreadSafeMode(
-                accessToken -> puAuthApisHolder.getAuthnApi(accessToken)
-                        .getUserInfo(),
-                new ParameterizedTypeReference<>() {},
-                puAuthApisHolder::unload);
-    }
+  @Test
+  void whenGetAuthnApiThenAuthenticationShouldBeSetInThreadSafeMode() throws InterruptedException {
+    assertAuthenticationShouldBeSetInThreadSafeMode(
+      accessToken -> puAuthApisHolder.getAuthnApi(accessToken)
+        .getUserInfo(),
+      puAuthApisHolder::unload);
+  }
 }

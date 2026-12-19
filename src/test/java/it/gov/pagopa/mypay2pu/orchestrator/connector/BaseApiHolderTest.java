@@ -1,9 +1,9 @@
 package it.gov.pagopa.mypay2pu.orchestrator.connector;
 
-import it.gov.pagopa.pu.ciebatch.config.rest.ApiClientConfig;
-import it.gov.pagopa.pu.ciebatch.config.rest.BodyPrinterWhenErrorInterceptor;
-import it.gov.pagopa.pu.ciebatch.config.rest.HttpClientErrorJsonBodyHandler;
-import it.gov.pagopa.pu.ciebatch.exception.common.RestInvokeNotFoundException;
+import it.gov.pagopa.mypay2pu.orchestrator.config.rest.ApiClientConfig;
+import it.gov.pagopa.mypay2pu.orchestrator.config.rest.BodyPrinterWhenErrorInterceptor;
+import it.gov.pagopa.mypay2pu.orchestrator.config.rest.HttpClientErrorJsonBodyHandler;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import org.junit.jupiter.api.Assertions;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
@@ -32,7 +32,8 @@ public abstract class BaseApiHolderTest {
 
   public enum AUTH_TYPE {
     API_KEY,
-    BEARER
+    BEARER,
+    BASIC
   }
 
   protected final RestClient.Builder restClientBuilder = Mockito.spy(RestClient.builder());
@@ -152,7 +153,7 @@ public abstract class BaseApiHolderTest {
     server.expect(ExpectedCount.once(), anything())
       .andRespond(MockRestResponseCreators.withStatus(HttpStatus.NOT_FOUND));
 
-    Assertions.assertThrows(RestInvokeNotFoundException.class, () -> apiInvoke.apply("accessToken"));
+    Assertions.assertThrows(NotFoundException.class, () -> apiInvoke.apply("accessToken"));
     server.verify();
     server.reset();
   }

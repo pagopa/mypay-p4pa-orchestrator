@@ -29,13 +29,8 @@ class ExtractorApisHolderTest extends BaseApiHolderTest {
       .build();
     BasicAuthProperties basicAuth = new BasicAuthProperties("test-user", "test-password");
 
-    extractorApisHolder = new ExtractorApisHolder(apiClientConfig, basicAuth, restTemplateBuilderMock, new JsonConfig().objectMapperJackson3());
+    extractorApisHolder = new ExtractorApisHolder(apiClientConfig, basicAuth, restClientBuilder, new JsonConfig().objectMapperJackson3());
     verifyApplicationNameConfiguration(extractorApisHolder.getExtractApi());
-  }
-
-  @AfterEach
-  void verifyNoMoreInteractions() {
-    Mockito.verifyNoMoreInteractions(restTemplateBuilderMock, restTemplateMock);
   }
 
   @Test
