@@ -6,14 +6,14 @@ import org.gradle.api.tasks.testing.logging.TestLogEvent
 
 plugins {
   java
-  id("org.springframework.boot") version "4.1.2"
+  id("org.springframework.boot") version "4.2.0"
   id("io.spring.dependency-management") version "1.1.7"
   jacoco
-  id("org.sonarqube") version "7.5.0.8588"
-  id("org.openapi.generator") version "7.27.0"
+  id("org.sonarqube") version "7.6.0.18749"
+  id("org.openapi.generator") version "7.28.0"
   id("org.ajoberstar.grgit") version "5.3.3"
-  id("com.gorylenko.gradle-git-properties") version "4.0.1"
-  id("com.github.jk1.dependency-license-report") version "3.1.5"
+  id("com.gorylenko.gradle-git-properties") version "4.0.2"
+  id("com.github.jk1.dependency-license-report") version "3.1.6"
 }
 
 group = "it.gov.pagopa.mypay2pu"
@@ -57,21 +57,21 @@ repositories {
   mavenCentral()
 }
 
-val springDocOpenApiVersion = "3.2.0"
+val springDocOpenApiVersion = "3.3.0"
 val openApiToolsVersion = "0.2.13"
-val micrometerOtelBridgeVersion = "1.7.2"
-val micrometerPrometheusVersion = "1.17.2"
-val httpClientVersion = "5.6.5"
-val httpCoreVersion = "5.4.4"
+val micrometerOtelBridgeVersion = "1.8.0"
+val micrometerPrometheusVersion = "1.18.0"
+val httpClientVersion = "5.6.6"
+val httpCoreVersion = "5.5.1"
 val kafkaAppender = "0.2.0-RC2"
-val lz4JavaVersion = "1.12.1"
-val postgresJdbcVersion = "42.7.14"
+val kafkaClientVersion = "4.4.0"
+val postgresJdbcVersion = "42.7.15"
 val podamVersion = "8.0.2.RELEASE"
 val openCsvVersion = "5.12.0"
 
 // CVE Security dependencies
-val jackson2DatabindVersion = "2.22.3"
 val snappyJavaVersion = "1.1.10.9"
+val lz4JavaVersion = "1.11.4"
 
 dependencies {
   implementation("org.springframework.boot:spring-boot-starter-webmvc")
@@ -90,16 +90,18 @@ dependencies {
   implementation("org.apache.httpcomponents.core5:httpcore5-h2:$httpCoreVersion")
   implementation("org.apache.httpcomponents.core5:httpcore5:$httpCoreVersion")
   implementation("com.github.danielwegener:logback-kafka-appender:$kafkaAppender") {
-    exclude(group = "org.lz4", module = "lz4-java")
-      exclude(group = "org.xerial.snappy", module = "snappy-java")
+    exclude(group = "org.apache.kafka", module = "kafka-clients")
   }
-  implementation("at.yawk.lz4:lz4-java:$lz4JavaVersion")
+  implementation("org.apache.kafka:kafka-clients:$kafkaClientVersion") {
+    exclude(group = "org.xerial.snappy", module = "snappy-java")
+      exclude(group = "at.yawk.lz4", module = "lz4-java")
+  }
   implementation("com.opencsv:opencsv:$openCsvVersion")
   runtimeOnly("org.postgresql:postgresql:$postgresJdbcVersion")
 
   // CVE Security dependencies
-  implementation("com.fasterxml.jackson.core:jackson-databind:$jackson2DatabindVersion")
   implementation("org.xerial.snappy:snappy-java:$snappyJavaVersion")
+  implementation("at.yawk.lz4:lz4-java:$lz4JavaVersion")
 
   compileOnly("org.projectlombok:lombok")
   annotationProcessor("org.projectlombok:lombok")
@@ -111,7 +113,7 @@ dependencies {
   testImplementation("org.mockito:mockito-core")
   testImplementation("org.projectlombok:lombok")
   testImplementation("com.h2database:h2")
-  testImplementation("uk.co.jemos.podam:podam:${podamVersion}")
+  testImplementation("uk.co.jemos.podam:podam:$podamVersion")
 }
 
 tasks.withType<Test> {
@@ -241,7 +243,7 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
   remoteInputSpec.set("https://raw.githubusercontent.com/pagopa/p4pa-doc/refs/heads/main/openapi/main/public/p4pa-auth.openapi.json")
   outputDir.set("$projectDir/build/generated")
   invokerPackage.set("it.gov.pagopa.pu.auth.generated")
-  apiPackage.set("it.gov.pagopa.pu.auth.controller.generated")
+  apiPackage.set("it.gov.pagopa.pu.auth.client.generated")
   modelPackage.set("it.gov.pagopa.pu.auth.dto.generated")
   configOptions.set(
     mapOf(
@@ -263,7 +265,7 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
       "additionalModelTypeAnnotations" to "@lombok.SuperBuilder(toBuilder = true)"
     )
   )
-  library.set("resttemplate")
+  library.set("restclient")
 }
 
 tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("openApiGenerate_P4PAMIGRATION") {
@@ -274,7 +276,7 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
   remoteInputSpec.set("https://raw.githubusercontent.com/pagopa/p4pa-doc/refs/heads/main/openapi/main/public/p4pa-migration.openapi.json")
   outputDir.set("$projectDir/build/generated")
   invokerPackage.set("it.gov.pagopa.pu.migration.generated")
-  apiPackage.set("it.gov.pagopa.pu.migration.controller.generated")
+  apiPackage.set("it.gov.pagopa.pu.migration.client.generated")
   modelPackage.set("it.gov.pagopa.pu.migration.dto.generated")
   configOptions.set(
     mapOf(
@@ -297,7 +299,7 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
       "additionalModelTypeAnnotations" to "@lombok.SuperBuilder(toBuilder = true)"
     )
   )
-  library.set("resttemplate")
+  library.set("restclient")
 }
 
 tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("openApiGenerate_MYPAYP4PAEXTRACTOR") {
@@ -308,7 +310,7 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
   remoteInputSpec.set("https://raw.githubusercontent.com/pagopa/mypay-p4pa-extractor/refs/heads/$targetEnv/openapi/mypay-p4pa-extractor.openapi.yaml")
   outputDir.set("$projectDir/build/generated")
   invokerPackage.set("it.gov.pagopa.mypay2pu.extractor.generated")
-  apiPackage.set("it.gov.pagopa.mypay2pu.extractor.controller.generated")
+  apiPackage.set("it.gov.pagopa.mypay2pu.extractor.client.generated")
   modelPackage.set("it.gov.pagopa.mypay2pu.extractor.dto.generated")
   configOptions.set(
     mapOf(
@@ -330,5 +332,5 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
       "additionalModelTypeAnnotations" to "@lombok.SuperBuilder(toBuilder = true)"
     )
   )
-  library.set("resttemplate")
+  library.set("restclient")
 }

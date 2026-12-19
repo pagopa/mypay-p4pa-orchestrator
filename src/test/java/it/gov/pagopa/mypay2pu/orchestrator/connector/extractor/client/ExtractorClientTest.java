@@ -1,6 +1,6 @@
 package it.gov.pagopa.mypay2pu.orchestrator.connector.extractor.client;
 
-import it.gov.pagopa.mypay2pu.extractor.controller.generated.ExtractApi;
+import it.gov.pagopa.mypay2pu.extractor.client.generated.ExtractApi;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionAcceptedResponse;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionRequest;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ExtractionStatusResponse;
