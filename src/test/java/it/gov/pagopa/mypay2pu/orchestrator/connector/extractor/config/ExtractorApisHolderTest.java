@@ -25,6 +25,8 @@ class ExtractorApisHolderTest extends BaseApiHolderTest {
   private ExtractorApisHolder extractorApisHolder;
   private ExtractorApiClientConfig apiClientConfig;
 
+  private String basicAuthHeaderValue;
+
   @BeforeEach
   void setUp() {
 
@@ -34,6 +36,7 @@ class ExtractorApisHolderTest extends BaseApiHolderTest {
       .printBodyWhenError(true)
       .build();
     BasicAuthProperties basicAuth = new BasicAuthProperties("test-user", "test-password");
+    basicAuthHeaderValue = "Basic " + java.util.Base64.getEncoder().encodeToString((basicAuth.username() + ":" + basicAuth.password()).getBytes());
 
     extractorApisHolder = new ExtractorApisHolder(apiClientConfig, basicAuth, restClientBuilder, new JsonConfig().objectMapperJackson3());
     verifyApplicationNameConfiguration(extractorApisHolder.getExtractApi());
@@ -62,7 +65,7 @@ class ExtractorApisHolderTest extends BaseApiHolderTest {
       .extractionId("12345");
 
     server.expect(ExpectedCount.once(), MockRestRequestMatchers.requestTo(apiClientConfig.getBaseUrl() + "/extract"))
-      .andExpect(MockRestRequestMatchers.header(HttpHeaders.AUTHORIZATION, "Basic dGVzdC11c2VyOnRlc3QtcGFzc3dvcmQ="))
+      .andExpect(MockRestRequestMatchers.header(HttpHeaders.AUTHORIZATION, basicAuthHeaderValue))
       .andRespond(MockRestResponseCreators
         .withStatus(org.springframework.http.HttpStatus.ACCEPTED)
         .body("{\"extractionId\":\"12345\"}")
