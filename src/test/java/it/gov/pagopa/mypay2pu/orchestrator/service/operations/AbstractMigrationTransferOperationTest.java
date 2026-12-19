@@ -10,6 +10,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.MigrationOutcomeFailedException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransferService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationOutcomeFinalizationService;
@@ -76,6 +77,9 @@ class AbstractMigrationTransferOperationTest {
 
   @AfterEach
   void verifyMocks() {
+    ArgumentCaptor<MigrationFileType> finalizedFileType = ArgumentCaptor.forClass(MigrationFileType.class);
+    verify(outcomeFinalizationServiceMock, atLeast(0))
+      .finalizeNode(eq(MIGRATION_ID), finalizedFileType.capture());
     verifyNoMoreInteractions(
       transferServiceMock,
       puMigrationServiceMock,
@@ -191,7 +195,7 @@ class AbstractMigrationTransferOperationTest {
     AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
     MigrationRequestDto request = request(List.of("ORG_IPA")).action(action);
 
-    ConflictException failure = assertThrows(ConflictException.class,
+    MigrationOutcomeFailedException failure = assertThrows(MigrationOutcomeFailedException.class,
       () -> transferOperation.execute(request));
 
     assertEquals("TRANSFER_OUTCOME_DETAIL_FAILED", failure.getCode());
