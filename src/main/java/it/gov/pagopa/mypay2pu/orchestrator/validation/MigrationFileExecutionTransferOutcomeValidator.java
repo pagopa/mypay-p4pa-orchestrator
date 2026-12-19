@@ -4,6 +4,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionS
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
@@ -55,6 +56,21 @@ public class MigrationFileExecutionTransferOutcomeValidator extends BaseMigratio
         || detail.getUploadDetailId() == null
         || !StringUtils.hasText(detail.getFileName())) {
         throw invalid("PU returned invalid details for upload " + uploadId);
+      }
+    }
+  }
+
+  public void validateFinalDetailCounts(List<UploadDetails> details) {
+    for (UploadDetails detail : details) {
+      if (detail.getStatus() != IngestionFlowFileStatus.COMPLETED
+        && detail.getStatus() != IngestionFlowFileStatus.WARNING) {
+        continue;
+      }
+
+      Long total = detail.getNumTotalRows();
+      Long accepted = detail.getNumCorrectlyImportedRows();
+      if (total == null || accepted == null || total < 0 || accepted < 0 || accepted > total) {
+        throw invalid("PU returned invalid row counts for detail " + detail.getUploadDetailId());
       }
     }
   }

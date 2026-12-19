@@ -75,7 +75,8 @@ class MigrationFacadeServiceTest {
       "debtPositionsTransfer", debtPositionsTransferMock
     ));
 
-    facade = new MigrationFacadeService(new MigrationPlanExecutorService(Tracer.NOOP), applicationContextMock);
+    facade = new MigrationFacadeService(
+      new MigrationPlanExecutorService(Tracer.NOOP), applicationContextMock);
   }
 
   @AfterEach

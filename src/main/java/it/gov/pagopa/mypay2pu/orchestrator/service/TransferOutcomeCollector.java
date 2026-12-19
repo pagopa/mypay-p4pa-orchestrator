@@ -3,7 +3,6 @@ package it.gov.pagopa.mypay2pu.orchestrator.service;
 import it.gov.pagopa.mypay2pu.orchestrator.config.TransferOutcomePollingProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
-import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTransferOutcomeValidator;
@@ -17,9 +16,6 @@ import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-
-import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.FAILED;
-import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus.WARNING;
 
 /** Waits for the supplied file's PU upload on the existing asynchronous DAG worker. */
 @Service
@@ -51,6 +47,7 @@ public class TransferOutcomeCollector {
       completeOutcome(file);
       return;
     }
+
     MigrationFileExecution outcome;
     try {
       validator.validatePolling(file);
@@ -64,11 +61,10 @@ public class TransferOutcomeCollector {
   }
 
   private void completeOutcome(MigrationFileExecution file) {
-    if (file.getStatus() == FAILED || file.getStatus() == WARNING) {
+    if (transferOutcomeService.hasDiscardEvidence(file.getId())) {
       List<Path> discardFiles = discardFileService.downloadDiscardFiles(file);
       transferOutcomeService.recordDiscardFileNames(file.getId(), file.getFileType(), discardFiles);
     }
-    requireSuccessfulOutcome(file);
   }
 
   private MigrationFileExecution poll(MigrationFileExecution file, Instant deadline) {
@@ -79,7 +75,7 @@ public class TransferOutcomeCollector {
       List<UploadDetails> details = upload.getStatus() == UploadsStatusEnum.UPLOADED
         ? List.of() : puMigrationService.getMigrationUploadDetails(file.getUploadId());
       MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
-      if (validator.isCompleted(updated)) {
+      if (transferOutcomeService.hasCompleteDetailOutcomes(updated.getId())) {
         return updated;
       }
       Duration remaining = checkDeadline(deadline, file);
@@ -102,17 +98,6 @@ public class TransferOutcomeCollector {
         "Timed out waiting for PU transfer outcome for upload " + file.getUploadId());
     }
     return remaining;
-  }
-
-  private void requireSuccessfulOutcome(MigrationFileExecution file) {
-    if (file.getStatus() == FAILED) {
-      ConflictException failure = new ConflictException(
-        file.getUploadErrorCode() == null ? "TRANSFER_OUTCOME_PU_FAILED" : file.getUploadErrorCode(),
-        file.getUploadErrorMsg() == null ? "PU transfer outcome failed for file " + file.getId() : file.getUploadErrorMsg()
-      );
-      log.error("Transfer outcome collection failed for file {} and upload {}", file.getId(), file.getUploadId(), failure);
-      throw failure;
-    }
   }
 
   private void recordFailure(MigrationFileExecution file, RuntimeException failure) {
