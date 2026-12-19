@@ -7,7 +7,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.config.PuMigra
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.mapper.PuMigrationFileTypeMapper;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
-import it.gov.pagopa.pu.migration.controller.generated.MigrationFileApi;
+import it.gov.pagopa.pu.migration.client.generated.MigrationFileApi;
 import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileTypeEnum;
 import it.gov.pagopa.pu.migration.dto.generated.MigrationFileTypeEnum;

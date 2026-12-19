@@ -243,7 +243,7 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
   remoteInputSpec.set("https://raw.githubusercontent.com/pagopa/p4pa-doc/refs/heads/main/openapi/main/public/p4pa-auth.openapi.json")
   outputDir.set("$projectDir/build/generated")
   invokerPackage.set("it.gov.pagopa.pu.auth.generated")
-  apiPackage.set("it.gov.pagopa.pu.auth.controller.generated")
+  apiPackage.set("it.gov.pagopa.pu.auth.client.generated")
   modelPackage.set("it.gov.pagopa.pu.auth.dto.generated")
   configOptions.set(
     mapOf(
@@ -276,7 +276,7 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
   remoteInputSpec.set("https://raw.githubusercontent.com/pagopa/p4pa-doc/refs/heads/main/openapi/main/public/p4pa-migration.openapi.json")
   outputDir.set("$projectDir/build/generated")
   invokerPackage.set("it.gov.pagopa.pu.migration.generated")
-  apiPackage.set("it.gov.pagopa.pu.migration.controller.generated")
+  apiPackage.set("it.gov.pagopa.pu.migration.client.generated")
   modelPackage.set("it.gov.pagopa.pu.migration.dto.generated")
   configOptions.set(
     mapOf(
@@ -310,7 +310,7 @@ tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("ope
   remoteInputSpec.set("https://raw.githubusercontent.com/pagopa/mypay-p4pa-extractor/refs/heads/$targetEnv/openapi/mypay-p4pa-extractor.openapi.yaml")
   outputDir.set("$projectDir/build/generated")
   invokerPackage.set("it.gov.pagopa.mypay2pu.extractor.generated")
-  apiPackage.set("it.gov.pagopa.mypay2pu.extractor.controller.generated")
+  apiPackage.set("it.gov.pagopa.mypay2pu.extractor.client.generated")
   modelPackage.set("it.gov.pagopa.mypay2pu.extractor.dto.generated")
   configOptions.set(
     mapOf(

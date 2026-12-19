@@ -1,7 +1,7 @@
 package it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.config;
 
 import it.gov.pagopa.mypay2pu.orchestrator.config.rest.HttpClientErrorJsonBodyHandler;
-import it.gov.pagopa.pu.migration.controller.generated.MigrationFileApi;
+import it.gov.pagopa.pu.migration.client.generated.MigrationFileApi;
 import it.gov.pagopa.pu.migration.dto.generated.ErrorDTO;
 import it.gov.pagopa.pu.migration.generated.ApiClient;
 import jakarta.annotation.PreDestroy;

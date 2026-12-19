@@ -104,15 +104,17 @@ public class HttpClientErrorJsonBodyHandler<T> implements RestClient.ResponseSpe
       String code = applicationName + "_" + httpStatus.name();
       String message = errorResponse.message();
 
-      if(errorDto2CodeFunction != null) {
-        code = Objects.requireNonNullElse(
-          errorDto2CodeFunction.apply(errorDTO),
-          code);
-      }
-      if(errorDto2MessageFunction != null) {
-        message = Objects.requireNonNullElse(
-          errorDto2MessageFunction.apply(errorDTO),
-          message);
+      if(errorDTO != null) {
+        if(errorDto2CodeFunction != null) {
+          code = Objects.requireNonNullElse(
+            errorDto2CodeFunction.apply(errorDTO),
+            code);
+        }
+        if(errorDto2MessageFunction != null) {
+          message = Objects.requireNonNullElse(
+            errorDto2MessageFunction.apply(errorDTO),
+            message);
+        }
       }
 
       return switch (httpStatus) {

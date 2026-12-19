@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 
 import java.util.List;
 
@@ -47,7 +48,8 @@ class ExtractorApisHolderTest extends BaseApiHolderTest {
       basic -> extractorApisHolder.getExtractApi()
         .createExtraction(new ExtractionRequest().ipaCodes(List.of("IPACODE")).fileTypes(ORGANIZATIONS)),
       null,
-      AUTH_TYPE.BASIC
+      AUTH_TYPE.BASIC,
+      HttpHeaders.AUTHORIZATION
     );
   }
 }

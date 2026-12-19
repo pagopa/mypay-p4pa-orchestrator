@@ -1,7 +1,7 @@
 package it.gov.pagopa.mypay2pu.orchestrator.connector.pu.auth.config;
 
 import it.gov.pagopa.mypay2pu.orchestrator.config.rest.HttpClientErrorJsonBodyHandler;
-import it.gov.pagopa.pu.auth.controller.generated.AuthnApi;
+import it.gov.pagopa.pu.auth.client.generated.AuthnApi;
 import it.gov.pagopa.pu.auth.dto.generated.AuthErrorDTO;
 import it.gov.pagopa.pu.auth.generated.ApiClient;
 import jakarta.annotation.PreDestroy;

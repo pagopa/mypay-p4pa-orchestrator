@@ -1,5 +1,6 @@
 package it.gov.pagopa.mypay2pu.orchestrator.connector.pu.auth.config;
 
+import it.gov.pagopa.mypay2pu.orchestrator.config.json.JsonConfig;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.BaseApiHolderTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ class PuAuthApisHolderTest extends BaseApiHolderTest {
       .printBodyWhenError(true)
       .build();
 
-    puAuthApisHolder = new PuAuthApisHolder(apiClientConfig, restClientBuilder);
+    puAuthApisHolder = new PuAuthApisHolder(apiClientConfig, restClientBuilder, new JsonConfig().objectMapperJackson3());
 
     verifyApplicationNameConfiguration(puAuthApisHolder.getAuthnApi(null));
   }
