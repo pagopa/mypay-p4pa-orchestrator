@@ -13,6 +13,6 @@ public class DebtPositionsTransferDiscardDTO extends TransferDiscardDTO {
   @CsvBindByName(column = "Ipa Code")
   private String ipaCode;
 
-  @CsvBindByName(column = "iuv")
-  private String iuv;
+  @CsvBindByName(column = "iud")
+  private String iud;
 }

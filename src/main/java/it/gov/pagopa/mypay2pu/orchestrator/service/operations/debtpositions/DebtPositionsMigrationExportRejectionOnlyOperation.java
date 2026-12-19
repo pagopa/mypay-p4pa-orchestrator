@@ -53,14 +53,14 @@ public class DebtPositionsMigrationExportRejectionOnlyOperation extends Abstract
    *
    * @param ipaCode expected IPA
    * @param rows discard rows to consume completely
-   * @param keys consumer of each row's IUV
+   * @param keys consumer of each row's IUD
    * @throws InvalidValueException if a row IPA does not match
    */
   private void processRows(String ipaCode, Iterator<DebtPositionsTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       DebtPositionsTransferDiscardDTO row = rows.next();
       validateRejectIpaCode(ipaCode, row.getIpaCode());
-      keys.add(row.getIuv());
+      keys.add(row.getIud());
     }
   }
 }
