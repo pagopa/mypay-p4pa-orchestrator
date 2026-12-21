@@ -564,6 +564,67 @@ class AbstractMigrationTransferOperationTest {
   }
 
   @Test
+  void givenFailedExecutionWithAcceptedUploadWhenExecuteThenResumesOutcomeCollection() {
+    MigrationFileExecution fileExecution = acceptedUploadExecution(
+      exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip")
+    );
+    fileExecution.setStatus(MigrationFileExecutionStatus.FAILED);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(fileExecution));
+    when(outcomeFinalizationServiceMock.finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of());
+
+    operation(MigrationFileType.ORGANIZATIONS).execute(request(List.of("ORG_IPA")));
+
+    verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+    verify(transferOutcomeCollectorMock).collect(same(fileExecution));
+    verify(outcomeFinalizationServiceMock).finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+    verifyNoInteractions(puMigrationServiceMock);
+  }
+
+  @Test
+  void givenAcceptedUploadWithStoredUploadFailureWhenExecuteThenRejectsFailedExecution() {
+    MigrationFileExecution fileExecution = acceptedUploadExecution(
+      exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip")
+    );
+    fileExecution.setStatus(MigrationFileExecutionStatus.FAILED);
+    fileExecution.setUploadErrorCode("UPLOAD_REJECTED");
+    fileExecution.setUploadErrorMsg("PU rejected upload");
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(fileExecution));
+    AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
+    MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
+
+    ConflictException failure = assertThrows(ConflictException.class,
+      () -> transferOperation.execute(migrationRequest));
+
+    assertEquals("UPLOAD_REJECTED", failure.getCode());
+    assertEquals("PU rejected upload", failure.getMessage());
+    verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+  }
+
+  @Test
+  void givenAcceptedUploadWithStoredExtractionFailureWhenExecuteThenRejectsFailedExecution() {
+    MigrationFileExecution fileExecution = acceptedUploadExecution(
+      exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip")
+    );
+    fileExecution.setStatus(MigrationFileExecutionStatus.FAILED);
+    fileExecution.setExtractionErrorCode("EXTRACTION_FAILED");
+    fileExecution.setExtractionErrorMsg("Extractor failed");
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(fileExecution));
+    AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
+    MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
+
+    ConflictException failure = assertThrows(ConflictException.class,
+      () -> transferOperation.execute(migrationRequest));
+
+    assertEquals("EXTRACTION_FAILED", failure.getCode());
+    assertEquals("Extractor failed", failure.getMessage());
+    verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+  }
+
+  @Test
   void givenTransferringExecutionWhenExecuteThenThrowsConflict() {
     MigrationFileExecution fileExecution = exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip");
     fileExecution.setStatus(MigrationFileExecutionStatus.TRANSFERING);

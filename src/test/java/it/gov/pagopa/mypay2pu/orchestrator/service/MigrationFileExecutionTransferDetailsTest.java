@@ -81,6 +81,8 @@ class MigrationFileExecutionTransferDetailsTest {
   @Autowired
   private MigrationFileExecutionTransferOutcomeService transferOutcomeService;
   @Autowired
+  private MigrationOutcomeFinalizationService outcomeFinalizationService;
+  @Autowired
   private PlatformTransactionManager transactionManager;
 
   @Test
@@ -400,7 +402,8 @@ class MigrationFileExecutionTransferDetailsTest {
     transferOutcomeService.recordTransferOutcome(execution.getId(), upload, snapshot);
 
     List<MigrationFileExecutionDetail> collected = details(execution);
-    assertEquals(expected, executionRepository.findById(execution.getId()).orElseThrow().getStatus());
+    assertEquals(MigrationFileExecutionStatus.WAITING_PU,
+      executionRepository.findById(execution.getId()).orElseThrow().getStatus());
     assertEquals(2, collected.size());
     for (MigrationFileExecutionDetail original : exported) {
       MigrationFileExecutionDetail updated = collected.stream()
@@ -418,6 +421,8 @@ class MigrationFileExecutionTransferDetailsTest {
     transferOutcomeService.recordTransferOutcome(execution.getId(), upload, snapshot);
 
     assertEquals(collected, details(execution));
+    outcomeFinalizationService.finalizeNode(execution.getMigrationId(), FILE_TYPE);
+    assertEquals(expected, executionRepository.findById(execution.getId()).orElseThrow().getStatus());
   }
 
   static Stream<Arguments> puOutcomes() {

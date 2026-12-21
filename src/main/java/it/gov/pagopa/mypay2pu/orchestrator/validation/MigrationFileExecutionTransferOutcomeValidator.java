@@ -4,6 +4,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionS
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.pu.migration.dto.generated.IngestionFlowFileStatus;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
@@ -59,6 +60,21 @@ public class MigrationFileExecutionTransferOutcomeValidator extends BaseMigratio
     }
   }
 
+  public void validateFinalDetailCounts(List<UploadDetails> details) {
+    for (UploadDetails detail : details) {
+      if (detail.getStatus() != IngestionFlowFileStatus.COMPLETED
+        && detail.getStatus() != IngestionFlowFileStatus.WARNING) {
+        continue;
+      }
+
+      Long total = detail.getNumTotalRows();
+      Long accepted = detail.getNumCorrectlyImportedRows();
+      if (total == null || accepted == null || total < 0 || accepted < 0 || accepted > total) {
+        throw invalid("PU returned invalid row counts for detail " + detail.getUploadDetailId());
+      }
+    }
+  }
+
   public void validateRecordTransferOutcome(MigrationFileExecution file, Uploads upload) {
     validatePolling(file);
     if ((file.getUploadStatus() == UploadsStatusEnum.PROCESSING && upload.getStatus() == UploadsStatusEnum.UPLOADED)
@@ -68,10 +84,9 @@ public class MigrationFileExecutionTransferOutcomeValidator extends BaseMigratio
     }
   }
 
-  public void validateTerminalReplay(MigrationFileExecution file, Uploads upload,
-                                     MigrationFileExecutionStatus target, boolean completeSnapshot) {
-    if (target != file.getStatus() || upload.getStatus() != file.getUploadStatus()
-      || (!completeSnapshot && target != FAILED)) {
+  public void validateTerminalReplay(MigrationFileExecution file, Uploads upload, boolean completeSnapshot) {
+    if (upload.getStatus() != file.getUploadStatus()
+      || (!completeSnapshot && file.getStatus() != FAILED)) {
       throw new ConflictException("TRANSFER_OUTCOME_CONFLICT", "Cannot replace terminal transfer outcome for file " + file.getId());
     }
   }
