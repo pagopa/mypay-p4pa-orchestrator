@@ -36,20 +36,22 @@ public class DebtPositionsPaidMigrationExportRejectionOnlyOperation extends Abst
   /**
    * {@inheritDoc}
    *
-   * <p>Collects IUVs from each discard row.
+   * <p>Collects IUVs after verifying that each discard row belongs to the selected IPA.
    */
   @Override
   protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
     SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
     return csvService.readCsv(csv, DebtPositionsPaidTransferDiscardDTO.class, rows -> {
-      processRows(rows, keys);
+      processRows(ipaCode, rows, keys);
       return keys;
     });
   }
 
-  private void processRows(Iterator<DebtPositionsPaidTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
+  private void processRows(String ipaCode, Iterator<DebtPositionsPaidTransferDiscardDTO> rows,
+                           SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       DebtPositionsPaidTransferDiscardDTO row = rows.next();
+      validateRejectIpaCode(ipaCode, row.getIpaCode());
       keys.add(row.getIuv());
     }
   }

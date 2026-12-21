@@ -36,20 +36,22 @@ public class AssessmentsMigrationExportRejectionOnlyOperation extends AbstractMi
   /**
    * {@inheritDoc}
    *
-   * <p>Collects assessment codes from each row.
+   * <p>Collects assessment codes after verifying each row's organization IPA.
    */
   @Override
   protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
     SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
     return csvService.readCsv(csv, AssessmentsTransferDiscardDTO.class, rows -> {
-      processRows(rows, keys);
+      processRows(ipaCode, rows, keys);
       return keys;
     });
   }
 
-  private void processRows(Iterator<AssessmentsTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
+  private void processRows(String ipaCode, Iterator<AssessmentsTransferDiscardDTO> rows,
+                           SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       AssessmentsTransferDiscardDTO row = rows.next();
+      validateRejectIpaCode(ipaCode, row.getOrganizationIpaCode());
       keys.add(row.getAssessmentCode());
     }
   }

@@ -18,8 +18,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -102,32 +100,15 @@ class MigrationDiscardDetailServiceTest {
 
   @ParameterizedTest
   @EnumSource(value = MigrationFileExecutionStatus.class, names = {"COMPLETED", "WARNING", "FAILED"})
-  void givenDetailsWithIpaInFileNameWhenFindDiscardDetailsThenRetainsDetails(MigrationFileExecutionStatus status) {
-    MigrationFileExecutionDetail first = detail(FILE_ID, "IPA1", "discard_IPA1.zip");
-    MigrationFileExecutionDetail second = detail(FILE_ID, "IPA2", "IPA2_discard.zip");
+  void givenDetailWithoutIpaWhenFindDiscardDetailsThenRetainsDetail(MigrationFileExecutionStatus status) {
+    MigrationFileExecutionDetail first = detail(FILE_ID, null, "first.csv");
+    MigrationFileExecutionDetail second = detail(FILE_ID, "IPA", "second.csv");
     MigrationFileExecution source = file(FILE_ID, status);
     when(detailRepositoryMock.findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
       FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL)).thenReturn(List.of(first, second));
 
     assertEquals(List.of(first, second), service.findDiscardDetails(source));
 
-    verify(detailRepositoryMock).findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
-      FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL);
-  }
-
-  @ParameterizedTest
-  @NullAndEmptySource
-  @ValueSource(strings = {" ", "OTHER", "ipa"})
-  void givenMissingOrMismatchedIpaWhenFindDiscardDetailsThenFails(String ipa) {
-    MigrationFileExecution source = file(FILE_ID, MigrationFileExecutionStatus.WARNING);
-    MigrationFileExecutionDetail detail = detail(FILE_ID, ipa, "discard_IPA.zip");
-    when(detailRepositoryMock.findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
-      FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL)).thenReturn(List.of(detail));
-
-    InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> service.findDiscardDetails(source));
-
-    assertEquals("MIGRATION_DISCARD_FILE_INVALID_REFERENCE", failure.getCode());
     verify(detailRepositoryMock).findAllByMigrationFileExecutionIdAndStatusOrderByCreationDateAscIdAsc(
       FILE_ID, MigrationFileExecutionDetailStatus.PARTIAL);
   }

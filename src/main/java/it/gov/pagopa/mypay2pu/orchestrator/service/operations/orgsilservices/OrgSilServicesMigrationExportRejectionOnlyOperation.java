@@ -36,20 +36,21 @@ public class OrgSilServicesMigrationExportRejectionOnlyOperation extends Abstrac
   /**
    * {@inheritDoc}
    *
-   * <p>Collects application names from each row.
+   * <p>Collects application names for the selected IPA.
    */
   @Override
   protected SingleRejectLogicalKeyCollection readRejectKeys(String ipaCode, Path csv) {
     SingleRejectLogicalKeyCollection keys = new SingleRejectLogicalKeyCollection();
     return csvService.readCsv(csv, OrgSilServicesTransferDiscardDTO.class, rows -> {
-      processRows(rows, keys);
+      processRows(ipaCode, rows, keys);
       return keys;
     });
   }
 
-  private void processRows(Iterator<OrgSilServicesTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
+  private void processRows(String ipaCode, Iterator<OrgSilServicesTransferDiscardDTO> rows, SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       OrgSilServicesTransferDiscardDTO row = rows.next();
+      validateRejectIpaCode(ipaCode, row.getIpaCode());
       keys.add(row.getApplicationName());
     }
   }

@@ -376,7 +376,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> invalidDiscards() {
     return Stream.of(
-      Arguments.of("IPA1", "Ipa Code;iuv\n", "INVALID_REJECT_LOGICAL_KEY")
+      Arguments.of("IPA1", "Ipa Code;iuv\n", "INVALID_REJECT_LOGICAL_KEY"),
+      Arguments.of(" ", "Ipa Code;iuv\nIPA1;A\n", "INVALID_REJECT_IPA")
     );
   }
 
@@ -404,26 +405,30 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> mappings() {
     return Stream.of(
-      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iuv\nOTHER;IUV1\n", "IUV1"),
-      Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nOTHER; IUV1 \nOTHER;IUV2\nOTHER;IUV1\n", "IUV1,IUV2"),
-      Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\n CODE1 ;OTHER\nCODE2;OTHER\n", "CODE1,CODE2"),
-      Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\nCODE1;OTHER\n", "CODE1"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iuv\nIPA;IUV1\n", "IUV1"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA; IUV1 \nIPA;IUV2\nIPA;IUV1\n", "IUV1,IUV2"),
+      Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\n CODE1 ;IPA\nCODE2;IPA\n", "CODE1,CODE2"),
+      Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\nCODE1;IPA\n", "CODE1"),
       Arguments.of(MigrationFileType.TREASURY_CSV_COMPLETE, "Anno Bolletta;Codice Bolletta\n2025;A\n2025;B\n2026;A\n", "2025|A,2025|B,2026|A"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE, "Debt Position Type Code;Broker CF\nTYPE;CF\n", "TYPE"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, "Debt Position Type Code;Organization Id\nTYPE;1\n", "TYPE"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE_ORG_OPERATORS, "Debt Position Type Code;Organization Id\nTYPE;1\n", "TYPE"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\n IPA \nOTHER\nIPA\n", "IPA,OTHER"),
-      Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\n OTHER ; app1 \nOTHER;app2\nOTHER;app1\n", "app1,app2"),
+      Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\n IPA ; app1 \nIPA;app2\nIPA;app1\n", "app1,app2"),
       Arguments.of(MigrationFileType.PAYMENT_NOTIFICATION, "IUV;IUD\nIUV1;IUD1\n", "IUD1")
     );
   }
 
   private static Stream<Arguments> invalidRows() {
     return Stream.of(
+      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iuv\nOTHER;IUV1\n", "INVALID_REJECT_IPA"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA;IUV1\nOTHER;IUV2\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\n\" \"\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\nBAD|IPA\n", "INVALID_REJECT_LOGICAL_KEY"),
+      Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\nIPA;app\nOTHER;app\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\nIPA;app\nIPA;\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\nIPA;app|other\n", "INVALID_REJECT_LOGICAL_KEY"),
+      Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\nCODE1;OTHER\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\n;IPA\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE, "Debt Position Type Code;Broker CF\n;CF\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_TYPE_ORG, "Debt Position Type Code;Organization Id\n;1\n", "INVALID_REJECT_LOGICAL_KEY"),
