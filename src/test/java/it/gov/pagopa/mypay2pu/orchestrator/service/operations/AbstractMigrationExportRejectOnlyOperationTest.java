@@ -171,8 +171,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     MigrationFileExecutionDetail second = detail("IPA2");
     Path firstDirectory = Files.createDirectory(temporaryDirectory.resolve("first"));
     Path secondDirectory = Files.createDirectory(temporaryDirectory.resolve("second"));
-    Path firstCsv = Files.writeString(firstDirectory.resolve("first.csv"), "Ipa Code;CODIUV\nIPA1;A\nIPA1;A\nIPA1;B\n");
-    Path secondCsv = Files.writeString(secondDirectory.resolve("second.csv"), "Ipa Code;CODIUV\nIPA2;C\n");
+    Path firstCsv = Files.writeString(firstDirectory.resolve("first.csv"), "Ipa Code;iuv\nIPA1;A\nIPA1;A\nIPA1;B\n");
+    Path secondCsv = Files.writeString(secondDirectory.resolve("second.csv"), "Ipa Code;iuv\nIPA2;C\n");
     UUID firstId = UUID.randomUUID();
     UUID secondId = UUID.randomUUID();
     MigrationRequestDto request = request().period(new PeriodDto(FROM, TO)).ipaCodes(List.of("ORIGINAL"));
@@ -290,7 +290,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     Path zipPath = discards.resolve("discard.zip");
     try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipPath))) {
       zip.putNextEntry(new ZipEntry("discard.csv"));
-      zip.write(("Ipa Code;CODIUV\n" + (valid ? "IPA1;A\n" : "")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      zip.write(("Ipa Code;iuv\n" + (valid ? "IPA1;A\n" : "")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
       zip.closeEntry();
     }
     var foldersProperties = new FoldersProperties(tmp.toString());
@@ -404,7 +404,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> mappings() {
     return Stream.of(
-      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;CODIUV\nOTHER;IUV1\n", "IUV1"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iuv\nOTHER;IUV1\n", "IUV1"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nOTHER; IUV1 \nOTHER;IUV2\nOTHER;IUV1\n", "IUV1,IUV2"),
       Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\n CODE1 ;OTHER\nCODE2;OTHER\n", "CODE1,CODE2"),
       Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\nCODE1;OTHER\n", "CODE1"),
