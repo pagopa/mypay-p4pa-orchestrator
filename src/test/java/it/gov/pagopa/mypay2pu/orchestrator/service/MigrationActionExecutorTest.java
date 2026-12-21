@@ -11,6 +11,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationExecutionReposito
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
+import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import java.time.LocalDateTime;
 import java.time.Month;
 import java.util.List;
@@ -58,7 +59,11 @@ class MigrationActionExecutorTest {
 
   @AfterEach
   void verifyMocks() {
-    verifyNoMoreInteractions(migrationFacadeServiceMock, migrationExecutionRepositoryMock, migrationFileExecutionRepositoryMock);
+    verifyNoMoreInteractions(
+      migrationFacadeServiceMock,
+      migrationExecutionRepositoryMock,
+      migrationFileExecutionRepositoryMock
+    );
   }
 
   @ParameterizedTest
@@ -312,6 +317,29 @@ class MigrationActionExecutorTest {
     assertEquals(0, execution.getFileTypeCountCompleted());
     verify(migrationFacadeServiceMock).execute(request);
     verify(migrationFileExecutionRepositoryMock, times(2)).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+    verify(migrationExecutionRepositoryMock).save(execution);
+  }
+
+  @Test
+  void givenPuUploadErrorWithSuccessfulFinalizedOutcomeWhenExecuteThenUsesCalculatedFileStatus() {
+    MigrationExecution execution = transferOutcomeExecution();
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
+    MigrationFileExecution file = MigrationFileExecution.builder()
+      .fileType(MigrationFileType.ORGANIZATIONS)
+      .status(MigrationFileExecutionStatus.COMPLETED)
+      .uploadStatus(UploadsStatusEnum.ERROR)
+      .build();
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of(file));
+
+    executor.execute(request, execution);
+
+    assertEquals(MigrationFileExecutionStatus.COMPLETED, file.getStatus());
+    assertEquals(MigrationExecutionStatus.COMPLETED, execution.getStatus());
+    assertEquals(1, execution.getFileTypeCountCompleted());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationFileExecutionRepositoryMock)
+      .findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
     verify(migrationExecutionRepositoryMock).save(execution);
   }
 
