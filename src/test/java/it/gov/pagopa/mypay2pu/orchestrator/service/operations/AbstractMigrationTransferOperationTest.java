@@ -9,8 +9,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionS
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.IllegalStateBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
-import it.gov.pagopa.mypay2pu.orchestrator.exception.MigrationOutcomeFailedException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransferService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationOutcomeFinalizationService;
@@ -195,7 +195,7 @@ class AbstractMigrationTransferOperationTest {
     AbstractMigrationTransferOperation transferOperation = operation(MigrationFileType.ORGANIZATIONS);
     MigrationRequestDto request = request(List.of("ORG_IPA")).action(action);
 
-    MigrationOutcomeFailedException failure = assertThrows(MigrationOutcomeFailedException.class,
+    IllegalStateBusinessException failure = assertThrows(IllegalStateBusinessException.class,
       () -> transferOperation.execute(request));
 
     assertEquals("TRANSFER_OUTCOME_DETAIL_FAILED", failure.getCode());

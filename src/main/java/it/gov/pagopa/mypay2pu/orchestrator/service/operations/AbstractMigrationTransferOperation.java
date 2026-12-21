@@ -6,8 +6,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionS
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.IllegalStateBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
-import it.gov.pagopa.mypay2pu.orchestrator.exception.MigrationOutcomeFailedException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionTransferService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationOutcomeFinalizationService;
@@ -92,7 +92,7 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
 
     for (MigrationFileExecution file : outcomeFinalizationService.finalizeNode(migrationId, fileType)) {
       if (file.getStatus() == MigrationFileExecutionStatus.FAILED) {
-        throw new MigrationOutcomeFailedException(
+        throw new IllegalStateBusinessException(
           "TRANSFER_OUTCOME_DETAIL_FAILED",
           "Transfer details failed for execution " + file.getId() + " and upload " + file.getUploadId());
       }
