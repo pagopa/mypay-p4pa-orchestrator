@@ -38,6 +38,30 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
   }
 
   @Test
+  void givenWaitingFileWithoutUploadIdWhenValidatePollingThenRejectsTransferOutcome() {
+    MigrationFileExecution file = file();
+    file.setUploadId(null);
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> validator.validatePolling(file));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
+    assertEquals("Transfer outcome requires a positive uploadId and uploadCompletedAt", failure.getMessage());
+  }
+
+  @Test
+  void givenWaitingFileWithoutUploadTimestampWhenValidatePollingThenRejectsTransferOutcome() {
+    MigrationFileExecution file = file();
+    file.setUploadCompletedAt(null);
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> validator.validatePolling(file));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_RESPONSE", failure.getCode());
+    assertEquals("Transfer outcome requires a positive uploadId and uploadCompletedAt", failure.getMessage());
+  }
+
+  @Test
   void givenWaitingFileWhenValidateRecordTransferOutcomeThenAllowsPuUpdate() {
     MigrationFileExecution file = file();
     Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED);
@@ -74,7 +98,8 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
   static Stream<Arguments> invalidDetailIdentifiers() {
     return Stream.of(
       Arguments.of(puDetail().uploadId(43L)),
-      Arguments.of(puDetail().uploadDetailId(null))
+      Arguments.of(puDetail().uploadDetailId(null)),
+      Arguments.of(puDetail().fileName(null))
     );
   }
 
@@ -117,6 +142,91 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
       puDetail().status(IngestionFlowFileStatus.WARNING).numCorrectlyImportedRows(-1L),
       puDetail().status(IngestionFlowFileStatus.COMPLETED).numTotalRows(1L).numCorrectlyImportedRows(2L)
     );
+  }
+
+  @Test
+  void givenProcessingDetailWithMissingCountsWhenValidateFinalDetailCountsThenSkipsRowCountValidation() {
+    UploadDetails detail = puDetail().status(IngestionFlowFileStatus.PROCESSING)
+      .numTotalRows(null).numCorrectlyImportedRows(null);
+
+    assertDoesNotThrow(() -> validator.validateFinalDetailCounts(List.of(detail)));
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = IngestionFlowFileStatus.class, names = {"COMPLETED", "WARNING"})
+  void givenValidFinalCountsWhenValidateFinalDetailCountsThenAcceptsCounts(IngestionFlowFileStatus status) {
+    UploadDetails detail = puDetail().status(status).numTotalRows(10L).numCorrectlyImportedRows(0L);
+
+    assertDoesNotThrow(() -> validator.validateFinalDetailCounts(List.of(detail)));
+  }
+
+  @Test
+  void givenUnchangedFailedReplayWithoutCompleteSnapshotWhenValidateTerminalReplayThenAllowsReplay() {
+    MigrationFileExecution file = file();
+    file.setStatus(MigrationFileExecutionStatus.FAILED);
+    file.setUploadStatus(UploadsStatusEnum.ERROR);
+    Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.ERROR);
+
+    assertDoesNotThrow(() -> validator.validateTerminalReplay(file, upload,
+      MigrationFileExecutionStatus.FAILED, false));
+  }
+
+  @Test
+  void givenUnchangedCompletedReplayWithCompleteSnapshotWhenValidateTerminalReplayThenAllowsReplay() {
+    MigrationFileExecution file = file();
+    file.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    file.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED);
+
+    assertDoesNotThrow(() -> validator.validateTerminalReplay(file, upload,
+      MigrationFileExecutionStatus.COMPLETED, true));
+  }
+
+  @Test
+  void givenIncompleteCompletedReplayWhenValidateTerminalReplayThenRejectsReplay() {
+    MigrationFileExecution file = file();
+    file.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    file.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED);
+
+    ConflictException failure = assertThrows(ConflictException.class,
+      () -> validator.validateTerminalReplay(file, upload, MigrationFileExecutionStatus.COMPLETED, false));
+
+    assertEquals("TRANSFER_OUTCOME_CONFLICT", failure.getCode());
+  }
+
+  @Test
+  void givenDifferentTargetStatusWhenValidateTerminalReplayThenRejectsReplay() {
+    MigrationFileExecution file = file();
+    file.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    file.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED);
+
+    ConflictException failure = assertThrows(ConflictException.class,
+      () -> validator.validateTerminalReplay(file, upload, MigrationFileExecutionStatus.WARNING, true));
+
+    assertEquals("TRANSFER_OUTCOME_CONFLICT", failure.getCode());
+  }
+
+  @Test
+  void givenDifferentUploadStatusWhenValidateTerminalReplayThenRejectsReplay() {
+    MigrationFileExecution file = file();
+    file.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    file.setUploadStatus(UploadsStatusEnum.COMPLETED);
+    Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.ERROR);
+
+    ConflictException failure = assertThrows(ConflictException.class,
+      () -> validator.validateTerminalReplay(file, upload, MigrationFileExecutionStatus.COMPLETED, true));
+
+    assertEquals("TRANSFER_OUTCOME_CONFLICT", failure.getCode());
+  }
+
+  @Test
+  void givenNullStatusWhenIsCompletedThenReturnsFalse() {
+    MigrationFileExecution file = file();
+    file.setStatus(null);
+
+    assertFalse(validator.isCompleted(file));
   }
 
   @ParameterizedTest

@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -131,6 +132,194 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
 
     assertDoesNotThrow(
       () -> service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS, discardFiles));
+  }
+
+  @Test
+  void givenNonErrorArchiveWhenRecordDiscardFileNamesThenSkipsPersistence() {
+    MigrationFileExecutionDetail original = exportedDetail();
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
+
+    service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS,
+      List.of(Path.of("discards", "organizations.csv")));
+
+    assertNull(original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"ERROR-invalid.txt", "ERROR-.zip"})
+  void givenInvalidArchiveNameWhenRecordDiscardFileNamesThenRejectsArchive(String archiveName) {
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(exportedDetail()));
+    List<Path> discardFiles = List.of(Path.of("discards", archiveName));
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS,
+        discardFiles));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_DISCARD_FILE", failure.getCode());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @Test
+  void givenMultipleDiscardArchivesForSameDetailWhenRecordDiscardFileNamesThenRejectsDuplicates() {
+    MigrationFileExecutionDetail original = exportedDetail();
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
+    List<Path> discardFiles = List.of(
+      Path.of("discards", "ERROR-" + FILE_NAME + ".zip"),
+      Path.of("discards", "ERROR-" + FILE_NAME.substring(0, FILE_NAME.lastIndexOf('.')) + ".zip")
+    );
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS, discardFiles));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_DISCARD_FILE", failure.getCode());
+    assertNull(original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @Test
+  void givenDuplicateExportedNamesWhenRecordDiscardFileNamesThenRejectsAmbiguousMapping() {
+    MigrationFileExecutionDetail first = exportedDetail();
+    MigrationFileExecutionDetail duplicate = exportedDetail();
+    duplicate.setId(UUID.randomUUID());
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(first, duplicate));
+    List<Path> discardFiles = List.of(Path.of("discards", "ERROR-" + FILE_NAME + ".zip"));
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class,
+      () -> service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS, discardFiles));
+
+    assertEquals("TRANSFER_OUTCOME_INVALID_DISCARD_FILE", failure.getCode());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @Test
+  void givenDuplicateRepresentationsWithSameIdWhenRecordDiscardFileNamesThenPersistsWithoutAmbiguity() {
+    MigrationFileExecutionDetail original = exportedDetail();
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original, original));
+
+    service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS,
+      List.of(Path.of("discards", "ERROR-" + FILE_NAME + ".zip")));
+
+    assertEquals("ERROR-" + FILE_NAME + ".zip", original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock).saveAll(List.of(original, original));
+  }
+
+  @Test
+  void givenNoDetailsWhenHasCompleteDetailOutcomesThenReturnsFalse() {
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of());
+
+    assertFalse(service.hasCompleteDetailOutcomes(FILE_ID));
+
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = MigrationFileExecutionDetailStatus.class, names = {"COMPLETED", "PARTIAL", "FAILED"})
+  void givenTerminalDetailsWhenHasCompleteDetailOutcomesThenReturnsTrue(MigrationFileExecutionDetailStatus status) {
+    MigrationFileExecutionDetail detail = exportedDetail();
+    detail.setStatus(status);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(detail));
+
+    assertTrue(service.hasCompleteDetailOutcomes(FILE_ID));
+
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @Test
+  void givenWaitingDetailWhenHasCompleteDetailOutcomesThenReturnsFalse() {
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(exportedDetail()));
+
+    assertFalse(service.hasCompleteDetailOutcomes(FILE_ID));
+
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = MigrationFileExecutionDetailStatus.class, names = {"PARTIAL", "FAILED"})
+  void givenPartialOrFailedDetailWhenHasDiscardEvidenceThenReturnsTrue(MigrationFileExecutionDetailStatus status) {
+    MigrationFileExecutionDetail detail = exportedDetail();
+    detail.setStatus(status);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(detail));
+
+    assertTrue(service.hasDiscardEvidence(FILE_ID));
+
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @Test
+  void givenRejectedRowsWhenHasDiscardEvidenceThenReturnsTrue() {
+    MigrationFileExecutionDetail detail = exportedDetail();
+    detail.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
+    detail.setNumTotalRows(10L);
+    detail.setNumCorrectlyImportedRows(9L);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(detail));
+
+    assertTrue(service.hasDiscardEvidence(FILE_ID));
+
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @Test
+  void givenNoRejectedRowsWhenHasDiscardEvidenceThenReturnsFalse() {
+    MigrationFileExecutionDetail detail = exportedDetail();
+    detail.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
+    detail.setNumTotalRows(10L);
+    detail.setNumCorrectlyImportedRows(10L);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(detail));
+
+    assertFalse(service.hasDiscardEvidence(FILE_ID));
+
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  @ParameterizedTest
+  @MethodSource("countsWithoutDiscardEvidence")
+  void givenMissingOrEqualCountsWhenHasDiscardEvidenceThenReturnsFalse(Long totalRows, Long acceptedRows) {
+    MigrationFileExecutionDetail detail = exportedDetail();
+    detail.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
+    detail.setNumTotalRows(totalRows);
+    detail.setNumCorrectlyImportedRows(acceptedRows);
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(detail));
+
+    assertFalse(service.hasDiscardEvidence(FILE_ID));
+
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+  }
+
+  static Stream<Arguments> countsWithoutDiscardEvidence() {
+    return Stream.of(
+      Arguments.of(null, 8L),
+      Arguments.of(10L, null),
+      Arguments.of(10L, 10L)
+    );
+  }
+
+  @Test
+  void givenEmptySnapshotAndNoExistingDetailsWhenRecordTransferOutcomeThenPersistsUploadStatusOnly() {
+    prepare(List.of());
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+
+    assertSame(file, service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.COMPLETED), List.of()));
+
+    assertEquals(UploadsStatusEnum.COMPLETED, file.getUploadStatus());
+    verifyReads();
+    verify(fileRepositoryMock).save(file);
+  }
+
+  @Test
+  void givenDiscardArchiveMatchingOnlyOneDetailWhenRecordDiscardFileNamesThenLeavesOtherDetailUnchanged() {
+    MigrationFileExecutionDetail matched = exportedDetail();
+    MigrationFileExecutionDetail unmatched = exportedDetail("IPA_TEST_3-organizations.csv");
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(matched, unmatched));
+
+    service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS,
+      List.of(Path.of("discards", "ERROR-" + FILE_NAME + ".zip")));
+
+    assertEquals("ERROR-" + FILE_NAME + ".zip", matched.getDiscardFileName());
+    assertNull(unmatched.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock).saveAll(List.of(matched));
   }
 
   @ParameterizedTest
