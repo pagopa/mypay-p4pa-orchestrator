@@ -109,6 +109,15 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     assertEquals(expected, keys.format());
   }
 
+  @Test
+  void givenDebtPositionRejectCsvWithDifferentIpaWhenReadRejectKeysThenCollectsKey() throws IOException {
+    RejectLogicalKeyCollection keys = operation(MigrationFileType.DEBT_POSITIONS)
+      .readRejectKeys("IPA", writeCsv("Ipa Code;iud\nOTHER;IUD1\n"));
+
+    assertTrue(keys.hasRows());
+    assertEquals("IUD1", keys.format());
+  }
+
   @ParameterizedTest
   @MethodSource("emptyOrganizationFiles")
   void givenEmptyCsvWhenReadRejectKeysThenHasNoRows(MigrationFileType type, String content)
@@ -376,8 +385,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> invalidDiscards() {
     return Stream.of(
-      Arguments.of("IPA1", "Ipa Code;iud\n", "INVALID_REJECT_LOGICAL_KEY"),
-      Arguments.of(" ", "Ipa Code;iud\nIPA1;A\n", "INVALID_REJECT_IPA")
+      Arguments.of("IPA1", "Ipa Code;iud\n", "INVALID_REJECT_LOGICAL_KEY")
     );
   }
 
@@ -421,7 +429,6 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> invalidRows() {
     return Stream.of(
-      Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iud\nOTHER;IUD1\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA;IUV1\nOTHER;IUV2\n", "INVALID_REJECT_IPA"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\n\" \"\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\nBAD|IPA\n", "INVALID_REJECT_LOGICAL_KEY"),

@@ -10,8 +10,6 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 public class DebtPositionsTransferDiscardDTO extends TransferDiscardDTO {
-  @CsvBindByName(column = "Ipa Code")
-  private String ipaCode;
 
   @CsvBindByName(column = "iud")
   private String iud;
