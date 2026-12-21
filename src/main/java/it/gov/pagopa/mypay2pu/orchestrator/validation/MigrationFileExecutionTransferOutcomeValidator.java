@@ -84,10 +84,9 @@ public class MigrationFileExecutionTransferOutcomeValidator extends BaseMigratio
     }
   }
 
-  public void validateTerminalReplay(MigrationFileExecution file, Uploads upload,
-                                     MigrationFileExecutionStatus target, boolean completeSnapshot) {
-    if (target != file.getStatus() || upload.getStatus() != file.getUploadStatus()
-      || (!completeSnapshot && target != FAILED)) {
+  public void validateTerminalReplay(MigrationFileExecution file, Uploads upload, boolean completeSnapshot) {
+    if (upload.getStatus() != file.getUploadStatus()
+      || (!completeSnapshot && file.getStatus() != FAILED)) {
       throw new ConflictException("TRANSFER_OUTCOME_CONFLICT", "Cannot replace terminal transfer outcome for file " + file.getId());
     }
   }

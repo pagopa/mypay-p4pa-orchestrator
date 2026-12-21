@@ -1,42 +1,24 @@
 package it.gov.pagopa.mypay2pu.orchestrator.service.mapper;
 
 import it.gov.pagopa.mypay2pu.orchestrator.config.json.LocalDateTimeToOffsetDateTimeSerializer;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.ExportFileStatusDto;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationExecutionStatus;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationExportPhaseDto;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationStatusDto;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationTransferPhaseDto;
-import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.TransferFileStatusDto;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.*;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationStatusResolver;
-import java.time.LocalDateTime;
-import java.util.Comparator;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.UUID;
-import java.util.function.Function;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.MigrationFileExecutionDetailStatusUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
+
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.function.Function;
 
 @Component
 public class MigrationStatusMapper {
 
   private static final String PU_OUTCOME_FAILURE = "TRANSFER_OUTCOME_PU_FAILED";
   private final MigrationStatusResolver migrationStatusResolver;
-
-  private static final Set<MigrationFileExecutionDetailStatus> TERMINAL_DETAIL_STATUSES = EnumSet.of(
-    MigrationFileExecutionDetailStatus.COMPLETED,
-    MigrationFileExecutionDetailStatus.PARTIAL,
-    MigrationFileExecutionDetailStatus.FAILED
-  );
 
   public MigrationStatusMapper(MigrationStatusResolver migrationStatusResolver) {
     this.migrationStatusResolver = migrationStatusResolver;
@@ -175,7 +157,7 @@ public class MigrationStatusMapper {
     return migrationStatusResolver.isTerminalFileStatus(file.getStatus())
       && !hasTechnicalFailure(file)
       && !details.isEmpty()
-      && details.stream().allMatch(detail -> TERMINAL_DETAIL_STATUSES.contains(detail.getStatus())
+      && details.stream().allMatch(detail -> MigrationFileExecutionDetailStatusUtils.isTerminal(detail.getStatus())
         && detail.getNumTotalRows() != null && detail.getNumCorrectlyImportedRows() != null);
   }
 

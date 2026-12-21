@@ -167,8 +167,7 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
     file.setUploadStatus(UploadsStatusEnum.ERROR);
     Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.ERROR);
 
-    assertDoesNotThrow(() -> validator.validateTerminalReplay(file, upload,
-      MigrationFileExecutionStatus.FAILED, false));
+    assertDoesNotThrow(() -> validator.validateTerminalReplay(file, upload, false));
   }
 
   @Test
@@ -178,8 +177,7 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
     file.setUploadStatus(UploadsStatusEnum.COMPLETED);
     Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED);
 
-    assertDoesNotThrow(() -> validator.validateTerminalReplay(file, upload,
-      MigrationFileExecutionStatus.COMPLETED, true));
+    assertDoesNotThrow(() -> validator.validateTerminalReplay(file, upload, true));
   }
 
   @Test
@@ -190,20 +188,20 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
     Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED);
 
     ConflictException failure = assertThrows(ConflictException.class,
-      () -> validator.validateTerminalReplay(file, upload, MigrationFileExecutionStatus.COMPLETED, false));
+      () -> validator.validateTerminalReplay(file, upload, false));
 
     assertEquals("TRANSFER_OUTCOME_CONFLICT", failure.getCode());
   }
 
   @Test
-  void givenDifferentTargetStatusWhenValidateTerminalReplayThenRejectsReplay() {
+  void givenIncompleteWarningReplayWhenValidateTerminalReplayThenRejectsReplay() {
     MigrationFileExecution file = file();
-    file.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    file.setStatus(MigrationFileExecutionStatus.WARNING);
     file.setUploadStatus(UploadsStatusEnum.COMPLETED);
     Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.COMPLETED);
 
     ConflictException failure = assertThrows(ConflictException.class,
-      () -> validator.validateTerminalReplay(file, upload, MigrationFileExecutionStatus.WARNING, true));
+      () -> validator.validateTerminalReplay(file, upload, false));
 
     assertEquals("TRANSFER_OUTCOME_CONFLICT", failure.getCode());
   }
@@ -216,7 +214,7 @@ class MigrationFileExecutionTransferOutcomeValidatorTest {
     Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.ERROR);
 
     ConflictException failure = assertThrows(ConflictException.class,
-      () -> validator.validateTerminalReplay(file, upload, MigrationFileExecutionStatus.COMPLETED, true));
+      () -> validator.validateTerminalReplay(file, upload, true));
 
     assertEquals("TRANSFER_OUTCOME_CONFLICT", failure.getCode());
   }

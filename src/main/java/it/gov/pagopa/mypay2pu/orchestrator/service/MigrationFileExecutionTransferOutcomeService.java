@@ -8,6 +8,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationFileExecutionDetailMapper;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.MigrationFileExecutionDetailStatusUtils;
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTransferOutcomeValidator;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
@@ -28,12 +29,6 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
   private static final String DISCARD_ARCHIVE_PREFIX = "ERROR-";
   private static final String DISCARD_ARCHIVE_SUFFIX = ".zip";
   private static final String INVALID_DISCARD_FILE = "TRANSFER_OUTCOME_INVALID_DISCARD_FILE";
-  private static final Set<MigrationFileExecutionDetailStatus> TERMINAL_DETAIL_STATUSES =
-    Set.of(
-      MigrationFileExecutionDetailStatus.COMPLETED,
-      MigrationFileExecutionDetailStatus.PARTIAL,
-      MigrationFileExecutionDetailStatus.FAILED
-    );
 
   private final MigrationFileExecutionRepository fileRepository;
   private final MigrationFileExecutionDetailRepository detailRepository;
@@ -54,7 +49,7 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
   }
 
   @Transactional
-  public MigrationFileExecution recordTransferOutcome(
+  public TransferOutcomeRecordingResult recordTransferOutcome(
     UUID migrationFileExecutionId, Uploads upload, List<UploadDetails> uploadDetails
   ) {
     MigrationFileExecution file = findRequired(migrationFileExecutionId);
@@ -67,8 +62,8 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
       correlateDetails(snapshot, existing, file.getFileType());
     boolean missingExisting = snapshot.size() != existing.size();
     if (isCompleted) {
-      validator.validateTerminalReplay(file, upload, file.getStatus(), !missingExisting);
-      return file;
+      validator.validateTerminalReplay(file, upload, !missingExisting);
+      return result(file, existing);
     }
 
     validator.validateRecordTransferOutcome(file, upload);
@@ -80,18 +75,34 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     if (!existing.isEmpty() && !snapshot.isEmpty()) {
       detailRepository.saveAll(existing);
     }
-    return fileRepository.save(file);
+    return result(fileRepository.save(file), existing);
   }
 
-  public boolean hasCompleteDetailOutcomes(UUID migrationFileExecutionId) {
-    List<MigrationFileExecutionDetail> details =
-      detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId);
+  public record TransferOutcomeRecordingResult(
+    MigrationFileExecution fileExecution,
+    boolean hasCompleteDetailOutcomes,
+    boolean hasDiscardEvidence
+  ) {}
+
+  private TransferOutcomeRecordingResult result(
+    MigrationFileExecution fileExecution,
+    List<MigrationFileExecutionDetail> details
+  ) {
+    return new TransferOutcomeRecordingResult(
+      fileExecution, hasCompleteDetailOutcomes(details), hasDiscardEvidence(details));
+  }
+
+  private boolean hasCompleteDetailOutcomes(List<MigrationFileExecutionDetail> details) {
     return !details.isEmpty()
-      && details.stream().allMatch(detail -> TERMINAL_DETAIL_STATUSES.contains(detail.getStatus()));
+      && details.stream().allMatch(detail -> MigrationFileExecutionDetailStatusUtils.isTerminal(detail.getStatus()));
   }
 
   public boolean hasDiscardEvidence(UUID migrationFileExecutionId) {
-    return detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId).stream()
+    return hasDiscardEvidence(detailRepository.findAllByMigrationFileExecutionId(migrationFileExecutionId));
+  }
+
+  private boolean hasDiscardEvidence(List<MigrationFileExecutionDetail> details) {
+    return details.stream()
       .anyMatch(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.PARTIAL
         || detail.getStatus() == MigrationFileExecutionDetailStatus.FAILED
         || (detail.getNumTotalRows() != null

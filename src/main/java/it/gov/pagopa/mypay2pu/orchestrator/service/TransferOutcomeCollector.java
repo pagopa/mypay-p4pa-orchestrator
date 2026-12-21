@@ -44,11 +44,11 @@ public class TransferOutcomeCollector {
 
   public void collect(MigrationFileExecution file) {
     if (validator.isCompleted(file)) {
-      completeOutcome(file);
+      completeOutcome(file, transferOutcomeService.hasDiscardEvidence(file.getId()));
       return;
     }
 
-    MigrationFileExecution outcome;
+    MigrationFileExecutionTransferOutcomeService.TransferOutcomeRecordingResult outcome;
     try {
       validator.validatePolling(file);
       Instant deadline = file.getUploadCompletedAt().atZone(Constants.ZONEID).toInstant().plus(properties.statusTimeout());
@@ -57,26 +57,29 @@ public class TransferOutcomeCollector {
       recordFailure(file, failure);
       throw failure;
     }
-    completeOutcome(outcome);
+    completeOutcome(outcome.fileExecution(), outcome.hasDiscardEvidence());
   }
 
-  private void completeOutcome(MigrationFileExecution file) {
-    if (transferOutcomeService.hasDiscardEvidence(file.getId())) {
+  private void completeOutcome(MigrationFileExecution file, boolean hasDiscardEvidence) {
+    if (hasDiscardEvidence) {
       List<Path> discardFiles = discardFileService.downloadDiscardFiles(file);
       transferOutcomeService.recordDiscardFileNames(file.getId(), file.getFileType(), discardFiles);
     }
   }
 
-  private MigrationFileExecution poll(MigrationFileExecution file, Instant deadline) {
+  private MigrationFileExecutionTransferOutcomeService.TransferOutcomeRecordingResult poll(
+    MigrationFileExecution file, Instant deadline
+  ) {
     while (true) {
       checkDeadline(deadline, file);
       Uploads upload = puMigrationService.getMigrationUpload(file.getUploadId());
       validator.validateUpload(file, upload);
       List<UploadDetails> details = upload.getStatus() == UploadsStatusEnum.UPLOADED
         ? List.of() : puMigrationService.getMigrationUploadDetails(file.getUploadId());
-      MigrationFileExecution updated = transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
-      if (transferOutcomeService.hasCompleteDetailOutcomes(updated.getId())) {
-        return updated;
+      MigrationFileExecutionTransferOutcomeService.TransferOutcomeRecordingResult outcome =
+        transferOutcomeService.recordTransferOutcome(file.getId(), upload, details);
+      if (outcome.hasCompleteDetailOutcomes()) {
+        return outcome;
       }
       Duration remaining = checkDeadline(deadline, file);
       Duration delay = remaining.compareTo(properties.statusPollInterval()) < 0
