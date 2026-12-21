@@ -26,7 +26,7 @@ public class RestClientConfig {
           RestClientBuilderConfigurer configurer, HttpClientConfig defaultHttpClientConfig) {
     return configurer.configure(RestClient.builder())
       .bufferContent((uri, method) -> true)
-      .requestFactory(HttpUtils.buildPooledConnection(defaultHttpClientConfig, DefaultClientTlsStrategy.createSystemDefault()).build())
+      .requestFactory(HttpUtils.buildPooledConnection(defaultHttpClientConfig, DefaultClientTlsStrategy.createDefault()).build())
       .requestInterceptor(new RestInvokePerformanceLogger())
       .requestInterceptor(new QueryParamsPlusEncoderInterceptor());
   }
