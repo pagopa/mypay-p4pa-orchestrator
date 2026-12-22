@@ -321,24 +321,24 @@ class MigrationActionExecutorTest {
   }
 
   @Test
-  void givenPuUploadErrorWithSuccessfulFinalizedOutcomeWhenExecuteThenUsesCalculatedFileStatus() {
+  void givenPuUploadErrorFinalizedAsFailedWhenExecuteThenMarksExecutionFailed() {
     MigrationExecution execution = transferOutcomeExecution();
     MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.TRANSFER);
     MigrationFileExecution file = MigrationFileExecution.builder()
       .fileType(MigrationFileType.ORGANIZATIONS)
-      .status(MigrationFileExecutionStatus.COMPLETED)
+      .status(MigrationFileExecutionStatus.FAILED)
       .uploadStatus(UploadsStatusEnum.ERROR)
       .build();
     when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
       .thenReturn(List.of(file));
 
-    executor.execute(request, execution);
+    assertThrows(ConflictException.class, () -> executor.execute(request, execution));
 
-    assertEquals(MigrationFileExecutionStatus.COMPLETED, file.getStatus());
-    assertEquals(MigrationExecutionStatus.COMPLETED, execution.getStatus());
-    assertEquals(1, execution.getFileTypeCountCompleted());
+    assertEquals(MigrationFileExecutionStatus.FAILED, file.getStatus());
+    assertEquals(MigrationExecutionStatus.FAILED, execution.getStatus());
+    assertEquals(0, execution.getFileTypeCountCompleted());
     verify(migrationFacadeServiceMock).execute(request);
-    verify(migrationFileExecutionRepositoryMock)
+    verify(migrationFileExecutionRepositoryMock, times(2))
       .findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
     verify(migrationExecutionRepositoryMock).save(execution);
   }

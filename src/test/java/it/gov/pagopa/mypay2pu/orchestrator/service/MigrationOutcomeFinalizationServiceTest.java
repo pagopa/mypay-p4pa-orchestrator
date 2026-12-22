@@ -9,6 +9,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
+import java.time.LocalDateTime;
+import java.time.Month;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -47,7 +49,29 @@ class MigrationOutcomeFinalizationServiceTest {
   }
 
   @Test
-  void givenPuUploadErrorAndCompletedDetailsWhenFinalizeNodeThenUsesDetailOutcome() {
+  void givenPuUploadErrorAndWarningDetailsWhenFinalizeNodeThenKeepsWarningAndNormalizesUploadStatus() {
+    MigrationFileExecution file = fileExecution();
+    file.setUploadStatus(UploadsStatusEnum.ERROR);
+    List<MigrationFileExecutionDetail> details = List.of(
+      detail(MigrationFileExecutionDetailStatus.PARTIAL, 10L, 8L)
+    );
+    when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      migrationId, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(file));
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(file.getId())).thenReturn(details);
+    when(fileRepositoryMock.saveAll(List.of(file))).thenReturn(List.of(file));
+
+    List<MigrationFileExecution> result = service.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
+
+    assertEquals(MigrationFileExecutionStatus.WARNING, result.get(0).getStatus());
+    assertEquals(UploadsStatusEnum.COMPLETED, result.get(0).getUploadStatus());
+    verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      migrationId, MigrationFileType.ORGANIZATIONS);
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(file.getId());
+    verify(fileRepositoryMock).saveAll(List.of(file));
+  }
+
+  @Test
+  void givenPuUploadErrorAndCompletedDetailsWhenFinalizeNodeThenMarksFileFailed() {
     MigrationFileExecution file = fileExecution();
     file.setUploadStatus(UploadsStatusEnum.ERROR);
     List<MigrationFileExecutionDetail> details = List.of(
@@ -60,7 +84,7 @@ class MigrationOutcomeFinalizationServiceTest {
 
     List<MigrationFileExecution> result = service.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
 
-    assertEquals(MigrationFileExecutionStatus.COMPLETED, result.get(0).getStatus());
+    assertEquals(MigrationFileExecutionStatus.FAILED, result.get(0).getStatus());
     assertEquals(UploadsStatusEnum.ERROR, result.get(0).getUploadStatus());
     verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
       migrationId, MigrationFileType.ORGANIZATIONS);
@@ -149,6 +173,45 @@ class MigrationOutcomeFinalizationServiceTest {
     verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
       migrationId, MigrationFileType.ORGANIZATIONS);
     verify(detailRepositoryMock).findAllByMigrationFileExecutionId(file.getId());
+  }
+
+  @Test
+  void givenCompletedExtractionWithoutTransferDetailsWhenFinalizeNodeThenKeepsCompleted() {
+    MigrationFileExecution file = fileExecution();
+    file.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    file.setExtractionCompletedAt(LocalDateTime.of(2026, Month.OCTOBER, 27, 16, 30));
+    when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      migrationId, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(file));
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(file.getId())).thenReturn(List.of());
+    when(fileRepositoryMock.saveAll(List.of(file))).thenReturn(List.of(file));
+
+    List<MigrationFileExecution> result = service.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
+
+    assertEquals(MigrationFileExecutionStatus.COMPLETED, result.get(0).getStatus());
+    verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      migrationId, MigrationFileType.ORGANIZATIONS);
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(file.getId());
+    verify(fileRepositoryMock).saveAll(List.of(file));
+  }
+
+  @Test
+  void givenPuUploadErrorWithoutDetailsWhenFinalizeNodeThenMarksFileFailed() {
+    MigrationFileExecution file = fileExecution();
+    file.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    file.setUploadStatus(UploadsStatusEnum.ERROR);
+    file.setExtractionCompletedAt(LocalDateTime.of(2026, Month.OCTOBER, 27, 16, 30));
+    when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      migrationId, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(file));
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(file.getId())).thenReturn(List.of());
+    when(fileRepositoryMock.saveAll(List.of(file))).thenReturn(List.of(file));
+
+    List<MigrationFileExecution> result = service.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
+
+    assertEquals(MigrationFileExecutionStatus.FAILED, result.get(0).getStatus());
+    verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      migrationId, MigrationFileType.ORGANIZATIONS);
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(file.getId());
+    verify(fileRepositoryMock).saveAll(List.of(file));
   }
 
   private MigrationFileExecution fileExecution() {

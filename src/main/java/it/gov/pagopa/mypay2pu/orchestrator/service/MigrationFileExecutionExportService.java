@@ -3,6 +3,7 @@ package it.gov.pagopa.mypay2pu.orchestrator.service;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ArchiveFile;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationFileExecutionDetailMapper;
@@ -58,6 +59,7 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
 
   /**
    * Atomically records extracted file details and completion without duplicating an already exported result.
+   * A successful extraction that generates no migration files completes the file execution without Transfer.
    */
   @Transactional
   public MigrationFileExecution markExported(UUID fileExecutionId,
@@ -66,11 +68,21 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
     validator.validateArchiveFiles(archives);
     String filePath = archives.stream().map(archive -> archive.getName().trim()).collect(Collectors.joining(","));
     return update(fileExecutionId, fileExecution -> {
-      validator.validateMarkExported(fileExecution, filePath, completedAt);
-      if (fileExecution.getStatus() != MigrationFileExecutionStatus.EXPORTED) {
-        detailRepository.saveAll(detailMapper.toMigrationFileExecutionDetails(fileExecution.getId(), archives));
+      List<MigrationFileExecutionDetail> details = fileExecution.getStatus() == MigrationFileExecutionStatus.EXPORTED
+        ? List.of()
+        : detailMapper.toMigrationFileExecutionDetails(fileExecution.getId(), archives);
+      boolean hasMigrationFiles = fileExecution.getStatus() == MigrationFileExecutionStatus.EXPORTED || !details.isEmpty();
+      if (hasMigrationFiles) {
+        validator.validateMarkExported(fileExecution, filePath, completedAt);
+      } else {
+        validator.validateMarkCompleted(fileExecution, filePath, completedAt);
       }
-      fileExecution.setStatus(MigrationFileExecutionStatus.EXPORTED);
+      if (hasMigrationFiles && fileExecution.getStatus() != MigrationFileExecutionStatus.EXPORTED) {
+        detailRepository.saveAll(details);
+      }
+      fileExecution.setStatus(hasMigrationFiles
+        ? MigrationFileExecutionStatus.EXPORTED
+        : MigrationFileExecutionStatus.COMPLETED);
       fileExecution.setFilePath(filePath);
       fileExecution.setExtractionCompletedAt(completedAt);
     });

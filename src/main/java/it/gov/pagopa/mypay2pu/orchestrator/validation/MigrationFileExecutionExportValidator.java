@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
-import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 /**
@@ -24,8 +23,9 @@ public class MigrationFileExecutionExportValidator extends BaseMigrationFileExec
     MigrationFileExecutionStatus.PENDING, Set.of(
       MigrationFileExecutionStatus.EXPORTING, MigrationFileExecutionStatus.FAILED),
     MigrationFileExecutionStatus.EXPORTING, Set.of(
-      MigrationFileExecutionStatus.EXPORTED, MigrationFileExecutionStatus.FAILED),
+      MigrationFileExecutionStatus.EXPORTED, MigrationFileExecutionStatus.COMPLETED, MigrationFileExecutionStatus.FAILED),
     MigrationFileExecutionStatus.EXPORTED, Set.of(MigrationFileExecutionStatus.EXPORTED),
+    MigrationFileExecutionStatus.COMPLETED, Set.of(MigrationFileExecutionStatus.COMPLETED),
     MigrationFileExecutionStatus.FAILED, Set.of(MigrationFileExecutionStatus.FAILED)
   );
 
@@ -34,7 +34,7 @@ public class MigrationFileExecutionExportValidator extends BaseMigrationFileExec
   }
 
   public void validateArchiveFiles(List<ArchiveFile> archives) {
-    if (CollectionUtils.isEmpty(archives) || archives.stream().anyMatch(archive ->
+    if (archives == null || archives.stream().anyMatch(archive ->
       archive == null || !StringUtils.hasText(archive.getName()))) {
       throw new InvalidValueException("EXTRACTOR_INVALID_FILE_DETAILS", "Extractor returned an invalid archive list");
     }
@@ -76,8 +76,24 @@ public class MigrationFileExecutionExportValidator extends BaseMigrationFileExec
   public void validateMarkExported(MigrationFileExecution fileExecution,
                                    String filePath,
                                    LocalDateTime completedAt) {
-    requireTransition(fileExecution, MigrationFileExecutionStatus.EXPORTED);
-    if (fileExecution.getStatus() == MigrationFileExecutionStatus.EXPORTED) {
+    validateMarkExtractionCompleted(fileExecution, filePath, completedAt, MigrationFileExecutionStatus.EXPORTED);
+  }
+
+  /**
+   * Validates completion of a successful extraction that produced no migration files.
+   */
+  public void validateMarkCompleted(MigrationFileExecution fileExecution,
+                                    String filePath,
+                                    LocalDateTime completedAt) {
+    validateMarkExtractionCompleted(fileExecution, filePath, completedAt, MigrationFileExecutionStatus.COMPLETED);
+  }
+
+  private void validateMarkExtractionCompleted(MigrationFileExecution fileExecution,
+                                               String filePath,
+                                               LocalDateTime completedAt,
+                                               MigrationFileExecutionStatus targetStatus) {
+    requireTransition(fileExecution, targetStatus);
+    if (fileExecution.getStatus() == targetStatus) {
       checkImmutableField(fileExecution, MigrationFileExecution.Fields.filePath, fileExecution.getFilePath(), filePath);
       checkImmutableField(
         fileExecution, MigrationFileExecution.Fields.extractionCompletedAt,

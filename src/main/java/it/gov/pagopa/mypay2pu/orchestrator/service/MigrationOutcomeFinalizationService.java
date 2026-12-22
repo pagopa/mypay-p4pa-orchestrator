@@ -7,6 +7,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
+import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,7 +16,10 @@ import java.util.UUID;
 
 import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus.*;
 
-/** Recalculates file outcomes from persisted details after their transfer collection is complete. */
+/**
+ * Recalculates file outcomes from persisted details after Transfer collection.
+ * Files completed during extraction without an upload have no transfer details to finalize.
+ */
 @Service
 public class MigrationOutcomeFinalizationService {
 
@@ -41,14 +45,44 @@ public class MigrationOutcomeFinalizationService {
     }
 
     for (MigrationFileExecution file : files) {
-      List<MigrationFileExecutionDetail> details = detailRepository.findAllByMigrationFileExecutionId(file.getId());
-      if (details.isEmpty()) {
-        throw invalid("No transfer details for execution " + file.getId());
-      }
-      MigrationFileExecutionStatus outcome = resolveOutcome(details);
-      file.setStatus(outcome);
+      finalizeFile(file);
     }
     return fileRepository.saveAll(files);
+  }
+
+  private void finalizeFile(MigrationFileExecution file) {
+    List<MigrationFileExecutionDetail> details = detailRepository.findAllByMigrationFileExecutionId(file.getId());
+    if (details.isEmpty()) {
+      finalizeWithoutDetails(file);
+      return;
+    }
+
+    MigrationFileExecutionStatus outcome = resolveOutcome(details);
+    file.setStatus(resolveUploadErrorOutcome(file, outcome));
+  }
+
+  private void finalizeWithoutDetails(MigrationFileExecution file) {
+    if (file.getUploadStatus() == UploadsStatusEnum.ERROR) {
+      file.setStatus(MigrationFileExecutionStatus.FAILED);
+    } else if (file.getStatus() != MigrationFileExecutionStatus.COMPLETED
+      || file.getUploadId() != null
+      || file.getExtractionCompletedAt() == null) {
+      throw invalid("No transfer details for execution " + file.getId());
+    }
+  }
+
+  private MigrationFileExecutionStatus resolveUploadErrorOutcome(
+    MigrationFileExecution file,
+    MigrationFileExecutionStatus outcome
+  ) {
+    if (file.getUploadStatus() != UploadsStatusEnum.ERROR) {
+      return outcome;
+    }
+    if (outcome == MigrationFileExecutionStatus.WARNING) {
+      file.setUploadStatus(UploadsStatusEnum.COMPLETED);
+      return outcome;
+    }
+    return MigrationFileExecutionStatus.FAILED;
   }
 
   private MigrationFileExecutionStatus resolveOutcome(List<MigrationFileExecutionDetail> details) {

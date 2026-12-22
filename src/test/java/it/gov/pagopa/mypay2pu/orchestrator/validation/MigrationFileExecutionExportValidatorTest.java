@@ -54,12 +54,8 @@ class MigrationFileExecutionExportValidatorTest {
   }
 
   @Test
-  void givenNoArchivesWhenValidateArchiveFilesThenRejectsEmptyExtraction() {
-    InvalidValueException exception = assertThrows(
-      InvalidValueException.class, () -> validator.validateArchiveFiles(List.of())
-    );
-
-    assertEquals("EXTRACTOR_INVALID_FILE_DETAILS", exception.getCode());
+  void givenNoArchivesWhenValidateArchiveFilesThenAcceptsEmptyExtraction() {
+    assertDoesNotThrow(() -> validator.validateArchiveFiles(List.of()));
   }
 
   private static Stream<List<ArchiveFile>> invalidArchiveFiles() {
@@ -119,6 +115,24 @@ class MigrationFileExecutionExportValidatorTest {
     } else {
       ConflictException exception = assertThrows(
         ConflictException.class, () -> validator.validateMarkExported(execution, FILE_PATH, COMPLETED_AT)
+      );
+      assertEquals("INVALID_MIGRATION_FILE_EXECUTION_TRANSITION", exception.getCode());
+    }
+    assertEquals(status, execution.getStatus());
+  }
+
+  @ParameterizedTest
+  @EnumSource(MigrationFileExecutionStatus.class)
+  void givenFileExecutionStatusWhenValidateMarkCompletedThenAllowsOnlyExportingOrCompleted(
+    MigrationFileExecutionStatus status
+  ) {
+    MigrationFileExecution execution = fileExecution(status);
+
+    if (status == MigrationFileExecutionStatus.EXPORTING || status == MigrationFileExecutionStatus.COMPLETED) {
+      assertDoesNotThrow(() -> validator.validateMarkCompleted(execution, FILE_PATH, COMPLETED_AT));
+    } else {
+      ConflictException exception = assertThrows(
+        ConflictException.class, () -> validator.validateMarkCompleted(execution, FILE_PATH, COMPLETED_AT)
       );
       assertEquals("INVALID_MIGRATION_FILE_EXECUTION_TRANSITION", exception.getCode());
     }

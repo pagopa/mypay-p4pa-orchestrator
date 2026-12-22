@@ -291,6 +291,8 @@ class MigrationFileExecutionExportServiceTest {
     MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
     when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
+    when(detailMapperMock.toMigrationFileExecutionDetails(FILE_EXECUTION_ID, ARCHIVES))
+      .thenReturn(List.of(MigrationFileExecutionDetail.builder().build()));
 
     assertThrows(
       ConflictException.class,
@@ -305,6 +307,8 @@ class MigrationFileExecutionExportServiceTest {
     execution.setExtractionId(" ");
     when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
       .thenReturn(Optional.of(execution));
+    when(detailMapperMock.toMigrationFileExecutionDetails(FILE_EXECUTION_ID, ARCHIVES))
+      .thenReturn(List.of(MigrationFileExecutionDetail.builder().build()));
 
     assertThrows(
       ConflictException.class,
@@ -452,6 +456,64 @@ class MigrationFileExecutionExportServiceTest {
     );
 
     assertEquals("EXTRACTOR_INVALID_FILE_DETAILS", exception.getCode());
+  }
+
+  @Test
+  void givenNoMigrationArchivesWhenMarkExportedThenCompletesWithoutTransferDetails() {
+    MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
+    execution.setExtractionId("extractor-123");
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
+      .thenReturn(Optional.of(execution));
+    when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
+    when(detailMapperMock.toMigrationFileExecutionDetails(FILE_EXECUTION_ID, List.of())).thenReturn(List.of());
+
+    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
+
+    assertEquals(MigrationFileExecutionStatus.COMPLETED, result.getStatus());
+    assertEquals("", result.getFilePath());
+    assertEquals(COMPLETED_AT, result.getExtractionCompletedAt());
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
+    verify(migrationFileExecutionRepositoryMock).save(execution);
+  }
+
+  @Test
+  void givenArchiveWithoutGeneratedFilesWhenMarkExportedThenCompletesWithoutTransferDetails() {
+    MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
+    execution.setExtractionId("extractor-123");
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
+      .thenReturn(Optional.of(execution));
+    when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
+    ArchiveFile archiveWithoutFiles = new ArchiveFile("archive/organizations.zip", List.of());
+    List<ArchiveFile> archives = List.of(archiveWithoutFiles);
+    when(detailMapperMock.toMigrationFileExecutionDetails(FILE_EXECUTION_ID, archives)).thenReturn(List.of());
+
+    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, archives, COMPLETED_AT);
+
+    assertEquals(MigrationFileExecutionStatus.COMPLETED, result.getStatus());
+    assertEquals("archive/organizations.zip", result.getFilePath());
+    assertEquals(COMPLETED_AT, result.getExtractionCompletedAt());
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
+    verify(detailMapperMock).toMigrationFileExecutionDetails(FILE_EXECUTION_ID, archives);
+    verify(migrationFileExecutionRepositoryMock).save(execution);
+  }
+
+  @Test
+  void givenOnlyErrorArchiveWhenMarkExportedThenCompletesWithoutTransferDetails() {
+    MigrationFileExecution execution = newMigrationFileExecution(MigrationFileExecutionStatus.EXPORTING);
+    execution.setExtractionId("extractor-123");
+    when(migrationFileExecutionRepositoryMock.findById(FILE_EXECUTION_ID))
+      .thenReturn(Optional.of(execution));
+    when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
+    List<ArchiveFile> errorArchives = List.of(new ArchiveFile("archive/organizations.errors.zip", List.of()));
+    when(detailMapperMock.toMigrationFileExecutionDetails(FILE_EXECUTION_ID, errorArchives)).thenReturn(List.of());
+
+    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, errorArchives, COMPLETED_AT);
+
+    assertEquals(MigrationFileExecutionStatus.COMPLETED, result.getStatus());
+    assertEquals("archive/organizations.errors.zip", result.getFilePath());
+    assertEquals(COMPLETED_AT, result.getExtractionCompletedAt());
+    verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
+    verify(migrationFileExecutionRepositoryMock).save(execution);
   }
 
   @Test
