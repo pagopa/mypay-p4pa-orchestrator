@@ -177,11 +177,13 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   void givenTwoDiscardFilesWhenExecuteThenExportsEachWithItsOwnIpaAndKeys() throws IOException {
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
     MigrationFileExecutionDetail first = detail("IPA1");
-    MigrationFileExecutionDetail second = detail("IPA2");
+    first.setFileName("IPA1-source-one.csv");
+    MigrationFileExecutionDetail second = detail("IPA1");
+    second.setFileName("IPA1-source-two.csv");
     Path firstDirectory = Files.createDirectory(temporaryDirectory.resolve("first"));
     Path secondDirectory = Files.createDirectory(temporaryDirectory.resolve("second"));
     Path firstCsv = Files.writeString(firstDirectory.resolve("first.csv"), "Ipa Code;iud\nIPA1;A\nIPA1;A\nIPA1;B\n");
-    Path secondCsv = Files.writeString(secondDirectory.resolve("second.csv"), "Ipa Code;iud\nIPA2;C\n");
+    Path secondCsv = Files.writeString(secondDirectory.resolve("second.csv"), "Ipa Code;iud\nIPA1;C\n");
     UUID firstId = UUID.randomUUID();
     UUID secondId = UUID.randomUUID();
     MigrationRequestDto request = request().period(new PeriodDto(FROM, TO)).ipaCodes(List.of("ORIGINAL"));
@@ -194,7 +196,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     when(exportServiceMock.createPending(MIGRATION_ID, TYPE)).thenReturn(pending(firstId), pending(secondId));
     ExtractionRequest firstRequest = new ExtractionRequest(List.of("IPA1"), TYPE, null,
       new ExtractionFilters(FROM, TO, "A,B"));
-    ExtractionRequest secondRequest = new ExtractionRequest(List.of("IPA2"), TYPE, null,
+    ExtractionRequest secondRequest = new ExtractionRequest(List.of("IPA1"), TYPE, null,
       new ExtractionFilters(FROM, TO, "C"));
     when(extractorServiceMock.createExtraction(firstRequest)).thenReturn(new ExtractionAcceptedResponse("job1"));
     when(extractorServiceMock.createExtraction(secondRequest)).thenReturn(new ExtractionAcceptedResponse("job2"));
@@ -221,8 +223,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(exportServiceMock).recordExtractionAccepted(secondId, "job2");
     verify(extractorServiceMock).getExtractionStatus("job1");
     verify(extractorServiceMock).getExtractionStatus("job2");
-    verify(exportServiceMock).markExported(firstId, List.of(), TO.toLocalDateTime());
-    verify(exportServiceMock).markExported(secondId, List.of(), TO.toLocalDateTime());
+    verify(exportServiceMock).markExported(firstId, List.of(), TO.toLocalDateTime(), first.getFileName());
+    verify(exportServiceMock).markExported(secondId, List.of(), TO.toLocalDateTime(), second.getFileName());
   }
 
   @ParameterizedTest
@@ -249,6 +251,26 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     verify(detailServiceMock).findDiscardDetails(source);
     verify(migrationDiscardFileServiceMock).retrieveFile(source, detail);
     assertFalse(Files.exists(directory));
+  }
+
+  @Test
+  void givenMissingSourceFileNameWhenExecuteThenFailsBeforeRetrievingDiscard() {
+    MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID()).build();
+    MigrationFileExecutionDetail detail = MigrationFileExecutionDetail.builder().id(UUID.randomUUID())
+      .ipaCode("IPA1").build();
+    when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
+      MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
+    when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
+    when(detailServiceMock.findDiscardDetails(source)).thenReturn(List.of(detail));
+    var operation = lifecycleOperation(TYPE);
+    var request = request();
+
+    InvalidValueException failure = assertThrows(InvalidValueException.class, () -> operation.execute(request));
+
+    assertEquals("INVALID_REJECT_SOURCE_FILE", failure.getCode());
+    verify(executionRepositoryMock).findById(MIGRATION_ID);
+    verify(detailServiceMock).findSourceExecutions(PARENT_ID, TYPE);
+    verify(detailServiceMock).findDiscardDetails(source);
   }
 
   @ParameterizedTest
@@ -309,7 +331,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID())
       .extractionId("extraction").build();
     MigrationFileExecutionDetail detail = MigrationFileExecutionDetail.builder().id(UUID.randomUUID())
-      .ipaCode("IPA1").discardFileName("discard.zip").build();
+      .ipaCode("IPA1").fileName("IPA1-source.csv").discardFileName("discard.zip").build();
     when(executionRepositoryMock.findById(MIGRATION_ID)).thenReturn(Optional.of(
       MigrationExecution.builder().parentExecutionId(PARENT_ID).build()));
     when(detailServiceMock.findSourceExecutions(PARENT_ID, TYPE)).thenReturn(List.of(source));
@@ -330,7 +352,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
       verify(extractorServiceMock).createExtraction(extractionRequest);
       verify(exportServiceMock).recordExtractionAccepted(id, "job");
       verify(extractorServiceMock).getExtractionStatus("job");
-      verify(exportServiceMock).markExported(id, List.of(), TO.toLocalDateTime());
+      verify(exportServiceMock).markExported(id, List.of(), TO.toLocalDateTime(), detail.getFileName());
     } else {
       var migrationRequest = request();
       assertThrows(InvalidValueException.class, () -> operation.execute(migrationRequest));
@@ -370,7 +392,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   }
 
   private static MigrationFileExecutionDetail detail(String ipaCode) {
-    return MigrationFileExecutionDetail.builder().id(UUID.randomUUID()).ipaCode(ipaCode).build();
+    return MigrationFileExecutionDetail.builder().id(UUID.randomUUID()).ipaCode(ipaCode)
+      .fileName(ipaCode + "-source.csv").build();
   }
 
   private static MigrationFileExecution pending(UUID id) {

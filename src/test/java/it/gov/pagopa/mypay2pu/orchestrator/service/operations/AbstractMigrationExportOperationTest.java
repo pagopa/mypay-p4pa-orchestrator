@@ -119,7 +119,8 @@ class AbstractMigrationExportOperationTest {
     calls.verify(migrationFileExecutionServiceMock).markExported(
       FILE_EXECUTION_ID,
       archives,
-      COMPLETED_AT
+      COMPLETED_AT,
+      null
     );
   }
 
@@ -143,7 +144,7 @@ class AbstractMigrationExportOperationTest {
     calls.verify(extractorServiceMock).createExtraction(EXTRACTION_REQUEST);
     calls.verify(migrationFileExecutionServiceMock).recordExtractionAccepted(selectedId, EXTRACTION_ID);
     calls.verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    calls.verify(migrationFileExecutionServiceMock).markExported(selectedId, List.of(), COMPLETED_AT);
+    calls.verify(migrationFileExecutionServiceMock).markExported(selectedId, List.of(), COMPLETED_AT, null);
   }
 
   @Test
@@ -160,7 +161,7 @@ class AbstractMigrationExportOperationTest {
 
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(selectedId, List.of(), COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(selectedId, List.of(), COMPLETED_AT, null);
   }
 
   @Test
@@ -227,7 +228,7 @@ class AbstractMigrationExportOperationTest {
     verify(extractorServiceMock).createExtraction(expected);
     verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT, null);
   }
 
   @Test
@@ -251,7 +252,7 @@ class AbstractMigrationExportOperationTest {
     verify(extractorServiceMock).createExtraction(expected);
     verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT, null);
   }
 
   @Test
@@ -292,7 +293,7 @@ class AbstractMigrationExportOperationTest {
     verify(extractorServiceMock).createExtraction(expected);
     verify(migrationFileExecutionServiceMock).recordExtractionAccepted(FILE_EXECUTION_ID, EXTRACTION_ID);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT, null);
   }
 
   @Test
@@ -342,7 +343,7 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
     verify(migrationFileExecutionServiceMock).markExported(
-      FILE_EXECUTION_ID, List.of(), COMPLETED_AT
+      FILE_EXECUTION_ID, List.of(), COMPLETED_AT, null
     );
   }
 
@@ -443,14 +444,14 @@ class AbstractMigrationExportOperationTest {
     InvalidValueException failure = new InvalidValueException(
       "EXTRACTOR_INVALID_FILE_DETAILS", "Extractor returned an invalid archive list"
     );
-    when(migrationFileExecutionServiceMock.markExported(FILE_EXECUTION_ID, null, COMPLETED_AT))
+    when(migrationFileExecutionServiceMock.markExported(FILE_EXECUTION_ID, null, COMPLETED_AT, null))
       .thenThrow(failure);
 
     assertSame(failure, assertThrows(InvalidValueException.class, () -> operation.execute(request)));
 
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
     verify(extractorServiceMock).getExtractionStatus(EXTRACTION_ID);
-    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, null, COMPLETED_AT);
+    verify(migrationFileExecutionServiceMock).markExported(FILE_EXECUTION_ID, null, COMPLETED_AT, null);
     verify(migrationFileExecutionServiceMock).markExtractionFailed(
       FILE_EXECUTION_ID, EXTRACTOR_ERROR, failure.getMessage()
     );

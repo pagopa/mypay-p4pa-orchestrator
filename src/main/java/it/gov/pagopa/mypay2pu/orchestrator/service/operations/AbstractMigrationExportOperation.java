@@ -72,6 +72,10 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
    */
   @Override
   public void execute(MigrationRequestDto request) {
+    execute(request, null);
+  }
+
+  protected final void execute(MigrationRequestDto request, String sourceFileName) {
     UUID migrationId = request.getMigrationId();
     MigrationFileExecution fileExecution = request.getOrchestrationMode() == OrchestrationMode.REJECTS_ONLY
       ? migrationFileExecutionExportService.createPending(migrationId, fileType)
@@ -85,10 +89,8 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
     try {
       ExtractionStatusResponse completed = waitForCompletion(extractionId);
       migrationFileExecutionExportService.markExported(
-        fileExecution.getId(),
-        completed.getArchiveFiles(),
-        completed.getUpdatedAt().toLocalDateTime()
-      );
+        fileExecution.getId(), completed.getArchiveFiles(), completed.getUpdatedAt().toLocalDateTime(),
+        sourceFileName);
     } catch (RuntimeException failure) {
       markFailed(fileExecution.getId(), EXTRACTOR_ERROR, failure.getMessage(), failure);
       throw failure;

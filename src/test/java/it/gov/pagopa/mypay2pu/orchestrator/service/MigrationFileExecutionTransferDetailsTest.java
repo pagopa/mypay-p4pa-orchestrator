@@ -107,6 +107,53 @@ class MigrationFileExecutionTransferDetailsTest {
   }
 
   @Test
+  void givenSeparateSourcesWhenMarkExportedThenPersistsLineageAndRejectsMismatchedReplay() {
+    MigrationFileExecution first = exportingExecution();
+    MigrationFileExecution second = executionRepository.saveAndFlush(MigrationFileExecution.builder()
+      .migrationId(first.getMigrationId()).fileType(FILE_TYPE)
+      .status(MigrationFileExecutionStatus.EXPORTING).extractionId("second-job").build());
+    List<ArchiveFile> generated = List.of(new ArchiveFile("organizations.zip",
+      List.of("IPA_TEST_2-first.csv", "IPA_TEST_2-second.csv")));
+
+    exportService.markExported(first.getId(), generated, COMPLETED_AT, "source-one.csv");
+    exportService.markExported(second.getId(), generated, COMPLETED_AT, "source-two.csv");
+    exportService.markExported(first.getId(), generated, COMPLETED_AT, "source-one.csv");
+
+    assertEquals(2, details(first).size());
+    assertEquals(2, details(second).size());
+    assertTrue(details(first).stream().allMatch(detail -> "source-one.csv".equals(detail.getSourceFileName())));
+    assertTrue(details(second).stream().allMatch(detail -> "source-two.csv".equals(detail.getSourceFileName())));
+    UUID firstId = first.getId();
+    assertThrows(ConflictException.class,
+      () -> exportService.markExported(firstId, generated, COMPLETED_AT, "source-two.csv"));
+    assertTrue(details(first).stream().allMatch(detail -> "source-one.csv".equals(detail.getSourceFileName())));
+  }
+
+  @Test
+  void givenOrdinaryExportWhenMarkExportedThenSourceFileNameIsNull() {
+    MigrationFileExecution execution = exportingExecution();
+
+    exportService.markExported(execution.getId(), archives(), COMPLETED_AT, null);
+
+    assertNull(details(execution).getFirst().getSourceFileName());
+  }
+
+  @Test
+  void givenSourcePersistenceFailureWhenMarkExportedThenRollsBackDetailsAndCompletion() {
+    MigrationFileExecution execution = exportingExecution();
+    UUID executionId = execution.getId();
+    String oversizedSource = "a".repeat(300);
+    List<ArchiveFile> generated = archives();
+
+    assertThrows(DataIntegrityViolationException.class,
+      () -> exportService.markExported(executionId, generated, COMPLETED_AT, oversizedSource));
+
+    assertTrue(details(execution).isEmpty());
+    assertEquals(MigrationFileExecutionStatus.EXPORTING,
+      executionRepository.findById(executionId).orElseThrow().getStatus());
+  }
+
+  @Test
   void givenEnclosingTransactionFailureWhenCreatePendingThenRollsBackCreation() {
     UUID migrationId = UUID.randomUUID();
     TransactionTemplate transaction = new TransactionTemplate(transactionManager);
@@ -135,7 +182,7 @@ class MigrationFileExecutionTransferDetailsTest {
 
     exportService.markExporting(first.getId(), COMPLETED_AT);
     exportService.recordExtractionAccepted(first.getId(), "extraction-first");
-    exportService.markExported(first.getId(), archives(), COMPLETED_AT);
+    exportService.markExported(first.getId(), archives(), COMPLETED_AT, null);
 
     MigrationFileExecution untouched = executionRepository.findById(second.getId()).orElseThrow();
     assertEquals(MigrationFileExecutionStatus.PENDING, untouched.getStatus());
@@ -284,7 +331,7 @@ class MigrationFileExecutionTransferDetailsTest {
     MigrationFileExecution execution = completeExtraction();
     UUID detailId = details(execution).getFirst().getId();
 
-    exportService.markExported(execution.getId(), archives(), COMPLETED_AT);
+    exportService.markExported(execution.getId(), archives(), COMPLETED_AT, null);
 
     assertEquals(1, details(execution).size());
     assertEquals(detailId, details(execution).getFirst().getId());
@@ -300,7 +347,7 @@ class MigrationFileExecutionTransferDetailsTest {
 
     assertFalse(Files.exists(sharedFolder.resolve(execution.getExtractionId())));
 
-    exportService.markExported(execution.getId(), declaredArchives, COMPLETED_AT);
+    exportService.markExported(execution.getId(), declaredArchives, COMPLETED_AT, null);
 
     List<MigrationFileExecutionDetail> exportedDetails = details(execution);
     assertEquals(2, exportedDetails.size());
@@ -325,7 +372,7 @@ class MigrationFileExecutionTransferDetailsTest {
 
     exportService.markExported(execution.getId(), List.of(
       new ArchiveFile("organizations.zip", files)
-    ), COMPLETED_AT);
+    ), COMPLETED_AT, null);
 
     List<MigrationFileExecutionDetail> exportedDetails = details(execution);
     assertEquals(2, exportedDetails.size());
@@ -352,7 +399,7 @@ class MigrationFileExecutionTransferDetailsTest {
     UUID executionId = execution.getId();
 
     assertThrows(DataIntegrityViolationException.class, () -> exportService.markExported(
-      executionId, oversizedArchives, COMPLETED_AT
+      executionId, oversizedArchives, COMPLETED_AT, null
     ));
 
     assertTrue(details(execution).isEmpty());
@@ -369,7 +416,7 @@ class MigrationFileExecutionTransferDetailsTest {
     UUID executionId = execution.getId();
 
     InvalidValueException failure = assertThrows(InvalidValueException.class,
-      () -> exportService.markExported(executionId, invalidArchives, COMPLETED_AT));
+      () -> exportService.markExported(executionId, invalidArchives, COMPLETED_AT, null));
 
     assertEquals("EXTRACTOR_INVALID_FILE_DETAILS", failure.getCode());
     assertTrue(details(execution).isEmpty());
@@ -387,7 +434,7 @@ class MigrationFileExecutionTransferDetailsTest {
     MigrationFileExecution execution = exportingExecution();
     List<String> files = List.of(FILE_NAME, "IPA_TEST_3-organizations.csv");
     createArchive(execution, files);
-    exportService.markExported(execution.getId(), List.of(new ArchiveFile("organizations.zip", files)), COMPLETED_AT);
+    exportService.markExported(execution.getId(), List.of(new ArchiveFile("organizations.zip", files)), COMPLETED_AT, null);
     List<MigrationFileExecutionDetail> exported = details(execution);
     transferService.markTransferring(execution.getId(), COMPLETED_AT);
     transferService.recordUploadAccepted(execution.getId(), 42L, UploadsStatusEnum.UPLOADED, COMPLETED_AT);
@@ -457,7 +504,7 @@ class MigrationFileExecutionTransferDetailsTest {
   @ValueSource(longs = {0L, 5L})
   void givenProvisionalSizeWhenRecordTransferOutcomeThenUpdatesSizeOnEveryObservation(long puSize) {
     MigrationFileExecution execution = exportingExecution();
-    exportService.markExported(execution.getId(), archives(), COMPLETED_AT);
+    exportService.markExported(execution.getId(), archives(), COMPLETED_AT, null);
     transferService.markTransferring(execution.getId(), COMPLETED_AT);
     transferService.recordUploadAccepted(execution.getId(), 42L, UploadsStatusEnum.UPLOADED, COMPLETED_AT);
     Uploads upload = new Uploads().uploadId(42L).status(UploadsStatusEnum.PROCESSING).numTotalFiles(1);
@@ -489,7 +536,7 @@ class MigrationFileExecutionTransferDetailsTest {
     MigrationFileExecution execution = exportingExecution();
     List<String> files = List.of("first/" + FILE_NAME, "second/" + FILE_NAME);
     exportService.markExported(execution.getId(),
-      List.of(new ArchiveFile("organizations.zip", files)), COMPLETED_AT);
+      List.of(new ArchiveFile("organizations.zip", files)), COMPLETED_AT, null);
     transferService.markTransferring(execution.getId(), COMPLETED_AT);
     transferService.recordUploadAccepted(execution.getId(), 42L, UploadsStatusEnum.UPLOADED, COMPLETED_AT);
     List<MigrationFileExecutionDetail> original = details(execution);
@@ -509,7 +556,7 @@ class MigrationFileExecutionTransferDetailsTest {
   private MigrationFileExecution completeExtraction() throws IOException {
     MigrationFileExecution execution = exportingExecution();
     createArchive(execution, List.of(FILE_NAME));
-    return exportService.markExported(execution.getId(), archives(), COMPLETED_AT);
+    return exportService.markExported(execution.getId(), archives(), COMPLETED_AT, null);
   }
 
   private MigrationFileExecution exportingExecution() {
