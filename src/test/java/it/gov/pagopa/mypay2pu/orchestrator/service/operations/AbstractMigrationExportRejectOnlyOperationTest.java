@@ -25,6 +25,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationDiscardFileService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationFileExecutionExportService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.CsvService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileEncryptionService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessments.AssessmentsMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.assessmentsregistry.AssessmentsRegistryMigrationExportRejectionOnlyOperation;
 import it.gov.pagopa.mypay2pu.orchestrator.service.operations.debtpositions.DebtPositionsMigrationExportRejectionOnlyOperation;
@@ -305,7 +306,8 @@ class AbstractMigrationExportRejectOnlyOperationTest {
     var foldersProperties = new FoldersProperties(tmp.toString());
     var discardFileService = new MigrationDiscardFileService(null, new ZipFileService(10, 4096, 100),
       foldersProperties,
-      new MigrationTransferProperties(new MigrationTransferProperties.Storage(output.toString())));
+      new MigrationTransferProperties(new MigrationTransferProperties.Storage(output.toString())),
+      new FileEncryptionService("password", false));
     MigrationFileExecution source = MigrationFileExecution.builder().id(UUID.randomUUID())
       .extractionId("extraction").build();
     MigrationFileExecutionDetail detail = MigrationFileExecutionDetail.builder().id(UUID.randomUUID())
