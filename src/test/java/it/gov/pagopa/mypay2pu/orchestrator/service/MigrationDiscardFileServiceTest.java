@@ -92,6 +92,20 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
+  void givenExistingDiscardWhenDownloadDiscardFilesThenReplacesItAndCleansTemporaryFiles() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Path existing = Files.writeString(discardDirectory().resolve("errors.csv"), "previous longer content");
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", "new"));
+
+    List<Path> result = service.downloadDiscardFiles(sourceExecution);
+
+    assertEquals(List.of(existing), result);
+    assertEquals("new", Files.readString(existing));
+    assertTmpDirectoryIsEmpty();
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
   void givenEncryptedDownloadWhenExtractingThenUsesAndCleansIsolatedTemporaryDirectory() throws IOException {
     ZipFileService zipFileService = spy(new ZipFileService(10, 4096, 100));
     service = new MigrationDiscardFileService(puMigrationServiceMock, zipFileService,

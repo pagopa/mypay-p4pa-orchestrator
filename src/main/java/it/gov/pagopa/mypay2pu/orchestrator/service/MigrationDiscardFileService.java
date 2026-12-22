@@ -79,7 +79,8 @@ public class MigrationDiscardFileService {
         for (Path source : fileEncryptionService.encryptFiles(discardFiles)) {
           Path destination = discardDirectory.resolve(extractionDirectory.relativize(source));
           Files.createDirectories(destination.getParent());
-          Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+          Files.copy(source, destination, StandardCopyOption.REPLACE_EXISTING);
+          Files.delete(source);
           storedFiles.add(destination);
         }
         return storedFiles;
