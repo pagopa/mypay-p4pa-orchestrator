@@ -188,6 +188,23 @@ class MigrationActionExecutorTest {
   }
 
   @Test
+  void givenRejectsOnlyWithoutScartiWhenExecuteThenCompletesAfterPlan() {
+    MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.COMPLETE);
+    MigrationExecution execution = execution(MigrationAction.COMPLETE);
+    execution.setOrchestrationMode(OrchestrationMode.REJECTS_ONLY);
+    when(migrationFileExecutionRepositoryMock.findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId()))
+      .thenReturn(List.of());
+
+    executor.execute(request, execution);
+
+    assertEquals(MigrationExecutionStatus.COMPLETED, execution.getStatus());
+    assertEquals(0, execution.getFileTypeCountCompleted());
+    verify(migrationFacadeServiceMock).execute(request);
+    verify(migrationExecutionRepositoryMock).save(execution);
+    verify(migrationFileExecutionRepositoryMock).findAllByMigrationIdOrderByCreationDateAscIdAsc(execution.getId());
+  }
+
+  @Test
   void givenRejectsOnlyCompleteWhenExecuteThenDoesNotAcquireCheckpoint() {
     MigrationRequestDto request = new MigrationRequestDto().action(MigrationAction.COMPLETE);
     MigrationExecution execution = execution(MigrationAction.COMPLETE);

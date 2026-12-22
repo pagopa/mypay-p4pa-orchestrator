@@ -50,8 +50,7 @@ public abstract class MigrationFileExecutionService {
   }
 
   public List<MigrationFileExecution> findRequiredByMigrationIdAndFileType(UUID migrationId, MigrationFileType fileType) {
-    List<MigrationFileExecution> executions =
-      migrationFileExecutionRepository.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(migrationId, fileType);
+    List<MigrationFileExecution> executions = findByMigrationIdAndFileType(migrationId, fileType);
     if (executions.isEmpty()) {
       throw new NotFoundException(
         "MIGRATION_FILE_EXECUTION_NOT_FOUND",
@@ -59,6 +58,10 @@ public abstract class MigrationFileExecutionService {
       );
     }
     return executions;
+  }
+
+  public List<MigrationFileExecution> findByMigrationIdAndFileType(UUID migrationId, MigrationFileType fileType) {
+    return migrationFileExecutionRepository.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(migrationId, fileType);
   }
 
   protected final MigrationFileExecution findRequired(UUID fileId) {

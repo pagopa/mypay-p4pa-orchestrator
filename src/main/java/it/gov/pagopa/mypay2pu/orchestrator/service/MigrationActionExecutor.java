@@ -117,7 +117,7 @@ public class MigrationActionExecutor {
           StringUtils.hasText(file.getUploadErrorMsg()) ? file.getUploadErrorMsg() : "PU transfer outcome failed");
       }
     }
-    MigrationExecutionStatus status = migrationStatusResolver.resolveTransferStatus(execution, selected);
+    MigrationExecutionStatus status = migrationStatusResolver.resolveTransferStatusAfterPlan(execution, selected);
     if (status != MigrationExecutionStatus.COMPLETED && status != MigrationExecutionStatus.WARNING) {
       throw new IllegalStateException("Migration has missing or unsuccessful PU transfer outcome");
     }
