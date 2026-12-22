@@ -20,6 +20,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
@@ -66,15 +67,24 @@ public class MigrationDiscardFileService {
 
     try {
       Files.createDirectories(discardDirectory);
-      Path archivePath = Files.createTempFile(tmpFolder, "discard-", ".zip");
+      Path workingDirectory = Files.createTempDirectory(tmpFolder, "discard-");
       try {
+        Path archivePath = workingDirectory.resolve("archive.zip");
+        Path extractionDirectory = Files.createDirectory(workingDirectory.resolve("extracted"));
         try (InputStream input = archive.getInputStream()) {
           Files.copy(input, archivePath, StandardCopyOption.REPLACE_EXISTING);
         }
-        List<Path> discardFiles = zipFileService.unzip(archivePath, discardDirectory);
-        return fileEncryptionService.encryptFiles(discardFiles);
+        List<Path> discardFiles = zipFileService.unzip(archivePath, extractionDirectory);
+        List<Path> storedFiles = new ArrayList<>();
+        for (Path source : fileEncryptionService.encryptFiles(discardFiles)) {
+          Path destination = discardDirectory.resolve(extractionDirectory.relativize(source));
+          Files.createDirectories(destination.getParent());
+          Files.move(source, destination, StandardCopyOption.REPLACE_EXISTING);
+          storedFiles.add(destination);
+        }
+        return storedFiles;
       } finally {
-        deleteArchive(archivePath);
+        FileUtils.deletePath(workingDirectory);
       }
     } catch (IOException failure) {
       throw new InvalidFileException("Cannot process discard archive for upload " + uploadId, failure);
@@ -154,11 +164,4 @@ public class MigrationDiscardFileService {
     }
   }
 
-  private void deleteArchive(Path archivePath) {
-    try {
-      Files.deleteIfExists(archivePath);
-    } catch (IOException failure) {
-      log.error("Cannot remove temporary discard archive {}", archivePath, failure);
-    }
-  }
 }

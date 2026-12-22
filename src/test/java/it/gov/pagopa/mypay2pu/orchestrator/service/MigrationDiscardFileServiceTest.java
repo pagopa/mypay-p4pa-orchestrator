@@ -30,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.AbstractResource;
@@ -77,7 +78,7 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
-  void givenArchiveWhenDownloadDiscardFilesThenUnzipsIntoExtractionDiscardsDirectory() throws IOException {
+  void givenArchiveWhenDownloadDiscardFilesThenStoresFilesInExtractionDiscardsDirectory() throws IOException {
     when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("nested/errors.csv", CONTENT));
 
     List<Path> result = service.downloadDiscardFiles(file(42L));
@@ -86,6 +87,29 @@ class MigrationDiscardFileServiceTest {
     assertEquals(List.of(discard), result);
     assertEquals(CONTENT, Files.readString(discard, StandardCharsets.UTF_8));
     assertTrue(Files.isDirectory(discardDirectory()));
+    assertTmpDirectoryIsEmpty();
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenEncryptedDownloadWhenExtractingThenUsesAndCleansIsolatedTemporaryDirectory() throws IOException {
+    ZipFileService zipFileService = spy(new ZipFileService(10, 4096, 100));
+    service = new MigrationDiscardFileService(puMigrationServiceMock, zipFileService,
+      new FoldersProperties(tmpFolder.toString()),
+      new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())),
+      new FileEncryptionService("password", true));
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", CONTENT));
+
+    service.downloadDiscardFiles(sourceExecution);
+
+    ArgumentCaptor<Path> archivePath = ArgumentCaptor.forClass(Path.class);
+    ArgumentCaptor<Path> extractionPath = ArgumentCaptor.forClass(Path.class);
+    verify(zipFileService).unzip(archivePath.capture(), extractionPath.capture());
+    Path workingDirectory = extractionPath.getValue().getParent();
+    assertTrue(workingDirectory.startsWith(tmpFolder));
+    assertNotEquals(tmpFolder, workingDirectory);
+    assertEquals(workingDirectory, archivePath.getValue().getParent());
+    assertFalse(Files.exists(workingDirectory));
     assertTmpDirectoryIsEmpty();
     verify(puMigrationServiceMock).getMigrationErrors(42L);
   }
@@ -150,13 +174,61 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
+  void givenSharedPlainFileWhenDownloadingEncryptedDiscardThenLeavesSharedFileUntouched() throws IOException {
+    service = encryptedService();
+    Files.createDirectories(discardDirectory());
+    Path sharedFile = Files.writeString(discardDirectory().resolve("errors.csv"), "existing");
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", "new"));
+
+    List<Path> result = service.downloadDiscardFiles(sourceExecution);
+
+    assertEquals("existing", Files.readString(sharedFile));
+    try (InputStream input = AESUtils.decrypt("password", result.getFirst().toFile())) {
+      assertEquals("new", new String(input.readAllBytes(), StandardCharsets.UTF_8));
+    }
+    assertTmpDirectoryIsEmpty();
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenInvalidArchiveAfterValidEntryWhenDownloadingThenSharedFilesRemainUntouched() throws IOException {
+    Files.createDirectories(discardDirectory());
+    Path existing = Files.writeString(discardDirectory().resolve("errors.csv"), "existing");
+    when(puMigrationServiceMock.getMigrationErrors(42L))
+      .thenReturn(archive("errors.csv", "new", "../invalid.csv", "invalid"));
+
+    assertThrows(InvalidFileException.class, () -> service.downloadDiscardFiles(sourceExecution));
+
+    assertEquals("existing", Files.readString(existing));
+    assertTmpDirectoryIsEmpty();
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenEncryptionFailureWhenDownloadingThenCleansIsolatedDirectory() throws IOException {
+    FileEncryptionService encryptionService = mock(FileEncryptionService.class);
+    service = new MigrationDiscardFileService(puMigrationServiceMock, new ZipFileService(10, 4096, 100),
+      new FoldersProperties(tmpFolder.toString()),
+      new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())),
+      encryptionService);
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", "content"));
+    when(encryptionService.encryptFiles(anyList())).thenThrow(new IllegalStateException("encryption failed"));
+
+    assertThrows(IllegalStateException.class, () -> service.downloadDiscardFiles(sourceExecution));
+
+    assertFalse(Files.exists(discardDirectory().resolve("errors.csv")));
+    assertTmpDirectoryIsEmpty();
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
   void givenCipherDestinationCannotBeReplacedWhenDownloadDiscardFilesThenRemovesPlainFiles() throws IOException {
     service = encryptedService();
     Path blocked = Files.createDirectories(discardDirectory().resolve("errors.csv.cipher"));
     Files.writeString(blocked.resolve("keep"), "existing");
     when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", "content"));
 
-    assertThrows(IllegalStateException.class, () -> service.downloadDiscardFiles(sourceExecution));
+    assertThrows(InvalidFileException.class, () -> service.downloadDiscardFiles(sourceExecution));
 
     assertFalse(Files.exists(discardDirectory().resolve("errors.csv")));
     assertTrue(Files.exists(blocked.resolve("keep")));
