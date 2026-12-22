@@ -15,7 +15,10 @@ import java.util.UUID;
 
 import static it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionDetailStatus.*;
 
-/** Recalculates file outcomes from persisted details after their transfer collection is complete. */
+/**
+ * Recalculates file outcomes from persisted details after Transfer collection.
+ * Files completed during extraction without an upload have no transfer details to finalize.
+ */
 @Service
 public class MigrationOutcomeFinalizationService {
 
@@ -43,6 +46,11 @@ public class MigrationOutcomeFinalizationService {
     for (MigrationFileExecution file : files) {
       List<MigrationFileExecutionDetail> details = detailRepository.findAllByMigrationFileExecutionId(file.getId());
       if (details.isEmpty()) {
+        if (file.getStatus() == MigrationFileExecutionStatus.COMPLETED
+          && file.getUploadId() == null
+          && file.getExtractionCompletedAt() != null) {
+          continue;
+        }
         throw invalid("No transfer details for execution " + file.getId());
       }
       MigrationFileExecutionStatus outcome = resolveOutcome(details);

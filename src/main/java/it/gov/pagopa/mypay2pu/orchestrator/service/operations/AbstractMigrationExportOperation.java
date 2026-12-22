@@ -106,7 +106,7 @@ public abstract class AbstractMigrationExportOperation implements MigrationExpor
   private String prepareExtraction(MigrationRequestDto request, MigrationFileExecution fileExecution) {
     UUID migrationId = request.getMigrationId();
     return switch (fileExecution.getStatus()) {
-      case EXPORTED -> null;
+      case EXPORTED, COMPLETED -> null;
       case FAILED -> throw new IllegalStateException(
         "Extraction for migration %s and file type %s is already FAILED".formatted(migrationId, fileType)
       );

@@ -304,6 +304,15 @@ class AbstractMigrationExportOperationTest {
     verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
   }
 
+  @Test
+  void givenCompletedFileWhenExecuteThenDoesNotSubmitOrPoll() {
+    givenFileExecution(MigrationFileExecutionStatus.COMPLETED, EXTRACTION_ID);
+
+    operation.execute(request());
+
+    verify(migrationFileExecutionServiceMock).ensurePending(MIGRATION_ID, FILE_TYPE);
+  }
+
   @ParameterizedTest
   @MethodSource("nonRunnableFileStatuses")
   void givenNonRunnableFileStatusWhenExecuteThenRejectsExecution(MigrationFileExecutionStatus fileStatus,
@@ -566,8 +575,7 @@ class AbstractMigrationExportOperationTest {
 
   private static Stream<Arguments> nonRunnableFileStatuses() {
     return Stream.of(
-      Arguments.of(MigrationFileExecutionStatus.FAILED, "already FAILED"),
-      Arguments.of(MigrationFileExecutionStatus.COMPLETED, "from status COMPLETED")
+      Arguments.of(MigrationFileExecutionStatus.FAILED, "already FAILED")
     );
   }
 

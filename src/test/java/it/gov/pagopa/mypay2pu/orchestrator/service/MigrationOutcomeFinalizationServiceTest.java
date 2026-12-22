@@ -9,6 +9,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
+import java.time.LocalDateTime;
+import java.time.Month;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -149,6 +151,25 @@ class MigrationOutcomeFinalizationServiceTest {
     verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
       migrationId, MigrationFileType.ORGANIZATIONS);
     verify(detailRepositoryMock).findAllByMigrationFileExecutionId(file.getId());
+  }
+
+  @Test
+  void givenCompletedExtractionWithoutTransferDetailsWhenFinalizeNodeThenKeepsCompleted() {
+    MigrationFileExecution file = fileExecution();
+    file.setStatus(MigrationFileExecutionStatus.COMPLETED);
+    file.setExtractionCompletedAt(LocalDateTime.of(2026, Month.OCTOBER, 27, 16, 30));
+    when(fileRepositoryMock.findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      migrationId, MigrationFileType.ORGANIZATIONS)).thenReturn(List.of(file));
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(file.getId())).thenReturn(List.of());
+    when(fileRepositoryMock.saveAll(List.of(file))).thenReturn(List.of(file));
+
+    List<MigrationFileExecution> result = service.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
+
+    assertEquals(MigrationFileExecutionStatus.COMPLETED, result.get(0).getStatus());
+    verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
+      migrationId, MigrationFileType.ORGANIZATIONS);
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(file.getId());
+    verify(fileRepositoryMock).saveAll(List.of(file));
   }
 
   private MigrationFileExecution fileExecution() {
