@@ -7,13 +7,13 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileEncryptionService;
 
-import it.gov.pagopa.mypay2pu.orchestrator.utils.FileUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -75,6 +75,14 @@ public class MigrationToolkitSharedFolderService {
     return new FileSystemResource(archive);
   }
 
+  public void cleanupDataArchive(Resource archive) {
+    try {
+      fileEncryptionService.deleteDecryptedFile(archive.getFile().toPath());
+    } catch (IOException failure) {
+      log.error("Cannot resolve decrypted archive for cleanup: {}", archive, failure);
+    }
+  }
+
   private Path resolveArchive(MigrationFileExecution fileExecution, String archiveName) {
     MigrationFileType fileType = fileExecution.getFileType();
     String extractionId = fileExecution.getExtractionId();
@@ -100,8 +108,6 @@ public class MigrationToolkitSharedFolderService {
         "Exported archive %s is missing or unreadable".formatted(archiveName)
       );
     }
-    Path decryptedFile = fileEncryptionService.decryptFile(archivePath, extractionDirectory);
-    FileUtils.deletePath(archivePath);
-    return decryptedFile;
+    return fileEncryptionService.decryptFile(archivePath, extractionDirectory);
   }
 }

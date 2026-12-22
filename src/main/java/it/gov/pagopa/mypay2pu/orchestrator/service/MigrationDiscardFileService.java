@@ -104,11 +104,15 @@ public class MigrationDiscardFileService {
   private List<Path> extractDiscardFiles(Path discardZipFile, Path workingDirectory) {
     try {
       Path decryptedFile = fileEncryptionService.decryptFile(discardZipFile, workingDirectory);
-      List<Path> extractedFiles = zipFileService.unzip(decryptedFile, workingDirectory);
-      if (extractedFiles.isEmpty()) {
-        FileUtils.deletePath(workingDirectory);
+      try {
+        List<Path> extractedFiles = zipFileService.unzip(decryptedFile, workingDirectory);
+        if (extractedFiles.isEmpty()) {
+          FileUtils.deletePath(workingDirectory);
+        }
+        return extractedFiles;
+      } finally {
+        fileEncryptionService.deleteDecryptedFile(decryptedFile);
       }
-      return extractedFiles;
     } catch (RuntimeException failure) {
       FileUtils.deletePath(workingDirectory);
       throw failure;

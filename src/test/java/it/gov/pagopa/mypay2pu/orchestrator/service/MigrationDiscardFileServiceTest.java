@@ -114,6 +114,26 @@ class MigrationDiscardFileServiceTest {
   }
 
   @Test
+  void givenEncryptedZipWithNestedCsvWhenRetrieveFileThenRemovesDecryptedZip() throws IOException {
+    service = encryptedService();
+    Files.createDirectories(discardDirectory());
+    Path archive = Files.write(discardDirectory().resolve("discard.zip"),
+      archive("nested/errors.csv", CONTENT).getInputStream().readAllBytes());
+    Path cipher = AESUtils.encrypt("password", archive.toFile()).toPath();
+    Files.delete(archive);
+
+    List<Path> files = retrieveFile(sourceExecution, detail("discard.zip"));
+
+    Path csv = files.getFirst();
+    Path workingDirectory = tmpFolder.resolve(tmpFolder.relativize(csv).getName(0));
+    assertEquals(CONTENT, Files.readString(csv));
+    assertFalse(Files.exists(workingDirectory.resolve("discard.zip")));
+    assertTrue(Files.exists(cipher));
+    FileUtils.deletePath(workingDirectory);
+    assertTmpDirectoryIsEmpty();
+  }
+
+  @Test
   void givenEncryptedModeWhenDownloadDiscardFilesTwiceThenReplacesCipherFile() throws IOException {
     service = encryptedService();
     when(puMigrationServiceMock.getMigrationErrors(42L))

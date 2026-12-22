@@ -116,28 +116,32 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
       throw failure;
     }
 
-    transferService.markTransferring(fileExecutionId, LocalDateTime.now(Constants.ZONEID));
     try {
-      UploadMigrationFileResponseDTO response = puMigrationService.uploadMigrationFile(
-        fileType,
-        archive
-      );
-      Long uploadId = response == null ? null : response.getUploadId();
-      if (uploadId == null || uploadId <= 0) {
-        throw new InvalidValueException(
-          "TRANSFER_INVALID_UPLOAD_RESPONSE",
-          "PU returned no valid upload ID for migration %s and file type %s".formatted(migrationId, fileType)
+      transferService.markTransferring(fileExecutionId, LocalDateTime.now(Constants.ZONEID));
+      try {
+        UploadMigrationFileResponseDTO response = puMigrationService.uploadMigrationFile(
+          fileType,
+          archive
         );
+        Long uploadId = response == null ? null : response.getUploadId();
+        if (uploadId == null || uploadId <= 0) {
+          throw new InvalidValueException(
+            "TRANSFER_INVALID_UPLOAD_RESPONSE",
+            "PU returned no valid upload ID for migration %s and file type %s".formatted(migrationId, fileType)
+          );
+        }
+        return transferService.recordUploadAccepted(
+          fileExecutionId,
+          uploadId,
+          UploadsStatusEnum.UPLOADED,
+          LocalDateTime.now(Constants.ZONEID)
+        );
+      } catch (RuntimeException failure) {
+        markTransferFailed(fileExecutionId, failure);
+        throw failure;
       }
-      return transferService.recordUploadAccepted(
-        fileExecutionId,
-        uploadId,
-        UploadsStatusEnum.UPLOADED,
-        LocalDateTime.now(Constants.ZONEID)
-      );
-    } catch (RuntimeException failure) {
-      markTransferFailed(fileExecutionId, failure);
-      throw failure;
+    } finally {
+      archiveService.cleanupDataArchive(archive);
     }
   }
 

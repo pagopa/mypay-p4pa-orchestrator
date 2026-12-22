@@ -70,6 +70,8 @@ class MigrationToolkitSharedFolderServiceTest {
     Resource prepared = service.getDataArchive(execution, MigrationFileType.ORGANIZATIONS);
     assertEquals(archive, prepared.getFile().toPath());
     assertTrue(Files.exists(archive));
+    service.cleanupDataArchive(prepared);
+    assertTrue(Files.exists(archive));
   }
 
   @Test

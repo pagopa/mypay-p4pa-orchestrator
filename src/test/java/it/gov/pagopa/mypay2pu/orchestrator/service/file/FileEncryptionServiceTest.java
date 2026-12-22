@@ -68,6 +68,19 @@ class FileEncryptionServiceTest {
     assertTrue(Files.exists(blockedCipher.resolve("keep")));
   }
 
+  @Test
+  void givenCipherDestinationDirectoryWhenEncryptFilesThenPreservesDirectory() throws IOException {
+    FileEncryptionService service = service(true);
+    Path plain = Files.writeString(testDirectory.resolve("file.txt"), "content");
+    Path directory = Files.createDirectory(testDirectory.resolve("file.txt.cipher"));
+    List<Path> files = List.of(plain);
+
+    assertThrows(IllegalStateException.class, () -> service.encryptFiles(files));
+
+    assertTrue(Files.isDirectory(directory));
+    assertFalse(Files.exists(plain));
+  }
+
   private FileEncryptionService service(boolean enabled) {
     return new FileEncryptionService("password", enabled);
   }
