@@ -343,8 +343,9 @@ class AbstractMigrationTransferOperationTest {
     ArgumentCaptor<Resource> uploaded = ArgumentCaptor.forClass(Resource.class);
     verify(puMigrationServiceMock).uploadMigrationFile(eq(MigrationFileType.ORGANIZATIONS), uploaded.capture());
     Path temporaryFile = uploaded.getValue().getFile().toPath();
+    assertEquals(original, temporaryFile);
     assertFalse(Files.exists(temporaryFile));
-    assertFalse(Files.exists(temporaryFile.getParent()));
+    assertTrue(Files.isDirectory(temporaryFile.getParent()));
     assertTrue(Files.exists(cipher));
   }
 
@@ -370,6 +371,7 @@ class AbstractMigrationTransferOperationTest {
     try (var paths = Files.list(extractorOutputPath)) {
       assertEquals(List.of(extractorOutputPath.resolve(execution.getExtractionId())), paths.toList());
     }
+    assertFalse(Files.exists(original));
     assertTrue(Files.exists(cipher));
   }
 
