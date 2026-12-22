@@ -9,6 +9,8 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileEncryptionService;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.AESUtils;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.FileUtils;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -40,9 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class MigrationDiscardFileServiceTest {
@@ -66,7 +66,8 @@ class MigrationDiscardFileServiceTest {
     extractorOutputPath = Files.createDirectory(testDirectory.resolve("extractor-output"));
     service = new MigrationDiscardFileService(puMigrationServiceMock, new ZipFileService(10, 4096, 100),
       new FoldersProperties(tmpFolder.toString()),
-      new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())));
+      new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())),
+      new FileEncryptionService("password", false));
     sourceExecution = file(42L);
   }
 
@@ -87,6 +88,107 @@ class MigrationDiscardFileServiceTest {
     assertTrue(Files.isDirectory(discardDirectory()));
     assertTmpDirectoryIsEmpty();
     verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenEncryptedModeWhenDownloadDiscardFilesThenEncryptsAfterUnzipAndCanRetrieve() throws IOException {
+    service = encryptedService();
+    byte[] innerZip = archive("errors.csv", CONTENT).getInputStream().readAllBytes();
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(output)) {
+      zip.putNextEntry(new ZipEntry("ERROR-example.zip"));
+      zip.write(innerZip);
+      zip.closeEntry();
+    }
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(new ByteArrayResource(output.toByteArray()));
+
+    List<Path> paths = service.downloadDiscardFiles(sourceExecution);
+    assertEquals(List.of(discardDirectory().resolve("ERROR-example.zip.cipher")), paths);
+    assertTrue(Files.exists(paths.getFirst()));
+    assertFalse(Files.exists(discardDirectory().resolve("ERROR-example.zip")));
+    List<Path> files = retrieveFile(sourceExecution, detail("ERROR-example.zip"));
+    assertEquals(CONTENT, Files.readString(files.getFirst()));
+    FileUtils.deletePath(files.getFirst().getParent());
+    assertTmpDirectoryIsEmpty();
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenEncryptedModeWhenDownloadDiscardFilesTwiceThenReplacesCipherFile() throws IOException {
+    service = encryptedService();
+    when(puMigrationServiceMock.getMigrationErrors(42L))
+      .thenReturn(archive("errors.csv", "first"), archive("errors.csv", "second"));
+
+    service.downloadDiscardFiles(sourceExecution);
+    service.downloadDiscardFiles(sourceExecution);
+
+    try (InputStream input = AESUtils.decrypt("password", discardDirectory().resolve("errors.csv.cipher").toFile())) {
+      assertEquals("second", new String(input.readAllBytes(), StandardCharsets.UTF_8));
+    }
+    assertFalse(Files.exists(discardDirectory().resolve("errors.csv")));
+    verify(puMigrationServiceMock, times(2)).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenCipherDestinationCannotBeReplacedWhenDownloadDiscardFilesThenRemovesPlainFiles() throws IOException {
+    service = encryptedService();
+    Path blocked = Files.createDirectories(discardDirectory().resolve("errors.csv.cipher"));
+    Files.writeString(blocked.resolve("keep"), "existing");
+    when(puMigrationServiceMock.getMigrationErrors(42L)).thenReturn(archive("errors.csv", "content"));
+
+    assertThrows(IllegalStateException.class, () -> service.downloadDiscardFiles(sourceExecution));
+
+    assertFalse(Files.exists(discardDirectory().resolve("errors.csv")));
+    assertTrue(Files.exists(blocked.resolve("keep")));
+    assertTmpDirectoryIsEmpty();
+    verify(puMigrationServiceMock).getMigrationErrors(42L);
+  }
+
+  @Test
+  void givenPlainDiscardWhenRetrieveFileWithEncryptionThenRejectsIt() throws IOException {
+    service = encryptedService();
+    Files.createDirectories(discardDirectory());
+    Files.write(discardDirectory().resolve("discard.zip"), archive("errors.csv", CONTENT).getInputStream().readAllBytes());
+    MigrationFileExecutionDetail discardDetail = detail("discard.zip");
+
+    assertThrows(NotFoundException.class, () -> retrieveFile(sourceExecution, discardDetail));
+  }
+
+  @Test
+  void givenWrongPasswordWhenRetrieveFileThenCleansWorkingDirectory() throws IOException {
+    service = encryptedService();
+    Files.createDirectories(discardDirectory());
+    Path archive = Files.write(discardDirectory().resolve("discard.zip"),
+      archive("errors.csv", CONTENT).getInputStream().readAllBytes());
+    AESUtils.encrypt("wrong-password", archive.toFile());
+    Files.delete(archive);
+    MigrationFileExecutionDetail discardDetail = detail("discard.zip");
+
+    assertThrows(IllegalStateException.class, () -> retrieveFile(sourceExecution, discardDetail));
+    assertTmpDirectoryIsEmpty();
+  }
+
+  @Test
+  void givenEncryptedUnsafeZipWhenRetrieveFileThenCleansDecryptedFile() throws IOException {
+    service = encryptedService();
+    Files.createDirectories(discardDirectory());
+    Path archive = Files.write(discardDirectory().resolve("discard.zip"),
+      archive("../outside.csv", "unsafe").getInputStream().readAllBytes());
+    Path cipher = AESUtils.encrypt("password", archive.toFile()).toPath();
+    Files.delete(archive);
+    MigrationFileExecutionDetail discardDetail = detail("discard.zip");
+
+    assertThrows(InvalidFileException.class, () -> retrieveFile(sourceExecution, discardDetail));
+
+    assertTrue(Files.exists(cipher));
+    assertTmpDirectoryIsEmpty();
+  }
+
+  private MigrationDiscardFileService encryptedService() {
+    return new MigrationDiscardFileService(puMigrationServiceMock, new ZipFileService(10, 4096, 100),
+      new FoldersProperties(tmpFolder.toString()),
+      new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())),
+      new FileEncryptionService("password", true));
   }
 
   @Test

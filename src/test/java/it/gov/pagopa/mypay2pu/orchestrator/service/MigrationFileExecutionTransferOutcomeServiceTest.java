@@ -85,6 +85,19 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
+  void givenEncryptedErrorArchiveWhenRecordDiscardFileNamesThenPersistsLogicalFilename() {
+    MigrationFileExecutionDetail original = exportedDetail();
+    when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));
+    Path discardFile = Path.of("discards", "ERROR-" + FILE_NAME + ".zip.cipher");
+
+    service.recordDiscardFileNames(FILE_ID, MigrationFileType.ORGANIZATIONS, List.of(discardFile));
+
+    assertEquals("ERROR-" + FILE_NAME + ".zip", original.getDiscardFileName());
+    verify(detailRepositoryMock).findAllByMigrationFileExecutionId(FILE_ID);
+    verify(detailRepositoryMock).saveAll(List.of(original));
+  }
+
+  @Test
   void givenDebtPositionMigrationFilenameWhenRecordDiscardFileNamesThenMatchesOriginalFilename() {
     MigrationFileExecutionDetail original = exportedDetail(PLAIN_NAME);
     when(detailRepositoryMock.findAllByMigrationFileExecutionId(FILE_ID)).thenReturn(List.of(original));

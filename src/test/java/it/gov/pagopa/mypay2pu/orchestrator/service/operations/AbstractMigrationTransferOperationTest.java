@@ -3,6 +3,7 @@ package it.gov.pagopa.mypay2pu.orchestrator.service.operations;
 import io.micrometer.tracing.Tracer;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.MigrationTransferProperties;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileEncryptionService;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
@@ -17,6 +18,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationOutcomeFinalizationS
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationPlanExecutorService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.MigrationToolkitSharedFolderService;
 import it.gov.pagopa.mypay2pu.orchestrator.service.TransferOutcomeCollector;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.AESUtils;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.Constants;
 import it.gov.pagopa.pu.migration.dto.generated.UploadMigrationFileResponseDTO;
 import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
@@ -33,6 +35,7 @@ import org.mockito.InOrder;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
@@ -281,6 +284,93 @@ class AbstractMigrationTransferOperationTest {
       "Expected one data archive for migration %s and file type PAYMENTS_REPORTING_MYPAY, found 2"
         .formatted(MIGRATION_ID)
     );
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void givenEncryptedArchiveWhenExecuteThenResourceCanBeReadAgainAndTemporaryFileIsRemoved(boolean uploadSucceeds)
+    throws IOException {
+    String archiveName = "organizations.zip";
+    MigrationFileExecution execution = exportedExecution(MigrationFileType.ORGANIZATIONS, archiveName);
+    createArchive(execution, archiveName);
+    Path original = extractorOutputPath.resolve(execution.getExtractionId()).resolve(archiveName);
+    Files.writeString(original, "archive content");
+    Path cipher = AESUtils.encrypt("password", original.toFile()).toPath();
+    Files.delete(original);
+
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(execution));
+    stubTransferClaim(execution);
+    MigrationFileExecution accepted = acceptedUploadExecution(execution);
+    if (uploadSucceeds) {
+      when(uploadResponseMock.getUploadId()).thenReturn(42L);
+      when(transferServiceMock.recordUploadAccepted(eq(execution.getId()), eq(42L),
+        eq(UploadsStatusEnum.UPLOADED), argThat(Objects::nonNull))).thenReturn(accepted);
+    } else {
+      when(transferServiceMock.markTransferFailed(execution.getId(), "TRANSFER_FAILED", "upload failed"))
+        .thenReturn(execution);
+    }
+    when(puMigrationServiceMock.uploadMigrationFile(eq(MigrationFileType.ORGANIZATIONS),
+      argThat(resource -> archiveName.equals(resource.getFilename()))))
+      .thenAnswer(invocation -> {
+        Resource resource = invocation.getArgument(1);
+        assertEquals(archiveName, resource.getFilename());
+        for (int attempt = 0; attempt < 2; attempt++) {
+          try (var input = resource.getInputStream()) {
+            assertEquals("archive content", new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+          }
+        }
+        if (!uploadSucceeds) {
+          throw new IllegalStateException("upload failed");
+        }
+        return uploadResponseMock;
+      });
+
+    AbstractMigrationTransferOperation operation = operation(MigrationFileType.ORGANIZATIONS, true);
+    MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
+    if (uploadSucceeds) {
+      operation.execute(migrationRequest);
+      verify(uploadResponseMock).getUploadId();
+      verify(transferServiceMock).recordUploadAccepted(eq(execution.getId()), eq(42L),
+        eq(UploadsStatusEnum.UPLOADED), argThat(Objects::nonNull));
+      verify(transferOutcomeCollectorMock).collect(same(accepted));
+    } else {
+      assertThrows(IllegalStateException.class, () -> operation.execute(migrationRequest));
+      verify(transferServiceMock).markTransferFailed(execution.getId(), "TRANSFER_FAILED", "upload failed");
+    }
+    verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+    verifyTransferClaim(execution.getId());
+    ArgumentCaptor<Resource> uploaded = ArgumentCaptor.forClass(Resource.class);
+    verify(puMigrationServiceMock).uploadMigrationFile(eq(MigrationFileType.ORGANIZATIONS), uploaded.capture());
+    Path temporaryFile = uploaded.getValue().getFile().toPath();
+    assertFalse(Files.exists(temporaryFile));
+    assertFalse(Files.exists(temporaryFile.getParent()));
+    assertTrue(Files.exists(cipher));
+  }
+
+  @Test
+  void givenEncryptedArchiveWhenExecuteAndTransferClaimFailsThenRemovesTemporaryFile() throws IOException {
+    String archiveName = "organizations.zip";
+    MigrationFileExecution execution = exportedExecution(MigrationFileType.ORGANIZATIONS, archiveName);
+    createArchive(execution, archiveName);
+    Path original = extractorOutputPath.resolve(execution.getExtractionId()).resolve(archiveName);
+    Path cipher = AESUtils.encrypt("password", original.toFile()).toPath();
+    Files.delete(original);
+    when(transferServiceMock.findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(execution));
+    when(transferServiceMock.markTransferring(eq(execution.getId()), argThat(Objects::nonNull)))
+      .thenThrow(new IllegalStateException("claim failed"));
+    AbstractMigrationTransferOperation operation = operation(MigrationFileType.ORGANIZATIONS, true);
+    MigrationRequestDto migrationRequest = request(List.of("ORG_IPA"));
+
+    assertThrows(IllegalStateException.class, () -> operation.execute(migrationRequest));
+
+    verify(transferServiceMock).findRequiredByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+    verifyTransferClaim(execution.getId());
+    try (var paths = Files.list(extractorOutputPath)) {
+      assertEquals(List.of(extractorOutputPath.resolve(execution.getExtractionId())), paths.toList());
+    }
+    assertTrue(Files.exists(cipher));
   }
 
   @Test
@@ -1016,11 +1106,16 @@ class AbstractMigrationTransferOperationTest {
   }
 
   private AbstractMigrationTransferOperation operation(MigrationFileType fileType) {
+    return operation(fileType, false);
+  }
+
+  private AbstractMigrationTransferOperation operation(MigrationFileType fileType, boolean encrypted) {
     return new AbstractMigrationTransferOperation(
       fileType,
       transferServiceMock,
       new MigrationToolkitSharedFolderService(
-        new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString()))
+        new MigrationTransferProperties(new MigrationTransferProperties.Storage(extractorOutputPath.toString())),
+        new FileEncryptionService("password", encrypted)
       ),
       puMigrationServiceMock,
       transferOutcomeCollectorMock,

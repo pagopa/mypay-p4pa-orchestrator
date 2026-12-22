@@ -5,6 +5,10 @@ import it.gov.pagopa.mypay2pu.orchestrator.config.MigrationTransferProperties;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.InvalidValueException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileEncryptionService;
+
+import it.gov.pagopa.mypay2pu.orchestrator.utils.FileUtils;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -17,11 +21,14 @@ import java.util.List;
 import java.util.Locale;
 
 @Service
+@Slf4j
 public class MigrationToolkitSharedFolderService {
 
   private final Path extractorOutputPath;
+  private final FileEncryptionService fileEncryptionService;
 
-  public MigrationToolkitSharedFolderService(MigrationTransferProperties transferProperties) {
+  public MigrationToolkitSharedFolderService(MigrationTransferProperties transferProperties,
+                                             FileEncryptionService fileEncryptionService) {
     this.extractorOutputPath = Path.of(transferProperties.storage().extractorOutputPath())
       .toAbsolutePath()
       .normalize();
@@ -31,6 +38,7 @@ public class MigrationToolkitSharedFolderService {
         "Extractor output path %s does not exist or is not a directory".formatted(extractorOutputPath)
       );
     }
+    this.fileEncryptionService = fileEncryptionService;
   }
 
   public Resource getDataArchive(MigrationFileExecution fileExecution, MigrationFileType fileType) {
@@ -63,7 +71,8 @@ public class MigrationToolkitSharedFolderService {
       );
     }
 
-    return new FileSystemResource(resolveArchive(fileExecution, archives.getFirst()));
+    Path archive = resolveArchive(fileExecution, archives.getFirst());
+    return new FileSystemResource(archive);
   }
 
   private Path resolveArchive(MigrationFileExecution fileExecution, String archiveName) {
@@ -80,7 +89,7 @@ public class MigrationToolkitSharedFolderService {
     }
 
     Path extractionDirectory = extractorOutputPath.resolve(extractionId).normalize();
-    Path archivePath = extractionDirectory.resolve(archiveName).normalize();
+    Path archivePath = fileEncryptionService.resolveStoredPath(extractionDirectory, archiveName).normalize();
     boolean withinExpectedDirectory = extractionDirectory.startsWith(extractorOutputPath)
       && archivePath.startsWith(extractionDirectory);
     boolean regularFile = withinExpectedDirectory && Files.isRegularFile(archivePath);
@@ -91,8 +100,8 @@ public class MigrationToolkitSharedFolderService {
         "Exported archive %s is missing or unreadable".formatted(archiveName)
       );
     }
-
-    // TODO: Decrypt the archive here when encryption is enabled (follow-up PR).
-    return archivePath;
+    Path decryptedFile = fileEncryptionService.decryptFile(archivePath, extractionDirectory);
+    FileUtils.deletePath(archivePath);
+    return decryptedFile;
   }
 }

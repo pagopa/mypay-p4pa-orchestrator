@@ -9,6 +9,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.exception.NotFoundException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.service.file.ZipFileService;
+import it.gov.pagopa.mypay2pu.orchestrator.service.file.FileEncryptionService;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.FileUtils;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,11 +34,13 @@ public class MigrationDiscardFileService {
   private final ZipFileService zipFileService;
   private final Path tmpFolder;
   private final Path extractorOutputPath;
+  private final FileEncryptionService fileEncryptionService;
 
   public MigrationDiscardFileService(PuMigrationService puMigrationService,
                                      ZipFileService zipFileService,
                                      FoldersProperties foldersProperties,
-                                     MigrationTransferProperties transferProperties) {
+                                     MigrationTransferProperties transferProperties,
+                                     FileEncryptionService fileEncryptionService) {
     this.puMigrationService = puMigrationService;
     this.zipFileService = zipFileService;
     this.tmpFolder = Path.of(foldersProperties.tmp()).toAbsolutePath().normalize();
@@ -49,6 +52,7 @@ public class MigrationDiscardFileService {
     this.extractorOutputPath = Path.of(transferProperties.storage().extractorOutputPath())
       .toAbsolutePath()
       .normalize();
+    this.fileEncryptionService = fileEncryptionService;
   }
 
   public List<Path> downloadDiscardFiles(MigrationFileExecution file) {
@@ -67,7 +71,8 @@ public class MigrationDiscardFileService {
         try (InputStream input = archive.getInputStream()) {
           Files.copy(input, archivePath, StandardCopyOption.REPLACE_EXISTING);
         }
-        return zipFileService.unzip(archivePath, discardDirectory);
+        List<Path> discardFiles = zipFileService.unzip(archivePath, discardDirectory);
+        return fileEncryptionService.encryptFiles(discardFiles);
       } finally {
         deleteArchive(archivePath);
       }
@@ -81,7 +86,7 @@ public class MigrationDiscardFileService {
     log.debug("Retrieving discard migrationFileExecution for detail {}", detail.getId());
     try {
       Path discardDirectory = resolveDiscardDirectory(migrationFileExecution.getExtractionId());
-      Path discardZipFile = discardDirectory.resolve(detail.getDiscardFileName()).normalize();
+      Path discardZipFile = fileEncryptionService.resolveStoredPath(discardDirectory, detail.getDiscardFileName()).normalize();
       validateDiscardFile(detail, discardDirectory, discardZipFile);
       Path workingDirectory = Files.createTempDirectory(tmpFolder, detail.getIpaCode().concat("-extracted-"));
       return extractDiscardFiles(discardZipFile, workingDirectory);
@@ -98,7 +103,8 @@ public class MigrationDiscardFileService {
 
   private List<Path> extractDiscardFiles(Path discardZipFile, Path workingDirectory) {
     try {
-      List<Path> extractedFiles = zipFileService.unzip(discardZipFile, workingDirectory);
+      Path decryptedFile = fileEncryptionService.decryptFile(discardZipFile, workingDirectory);
+      List<Path> extractedFiles = zipFileService.unzip(decryptedFile, workingDirectory);
       if (extractedFiles.isEmpty()) {
         FileUtils.deletePath(workingDirectory);
       }
@@ -107,7 +113,6 @@ public class MigrationDiscardFileService {
       FileUtils.deletePath(workingDirectory);
       throw failure;
     }
-
   }
 
   private Path resolveDiscardDirectory(String extractionId) {

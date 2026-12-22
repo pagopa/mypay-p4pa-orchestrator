@@ -9,6 +9,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDeta
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionRepository;
 import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationFileExecutionDetailMapper;
 import it.gov.pagopa.mypay2pu.orchestrator.utils.MigrationFileExecutionDetailStatusUtils;
+import it.gov.pagopa.mypay2pu.orchestrator.utils.AESUtils;
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTransferOutcomeValidator;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
@@ -168,7 +169,8 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
   ) {
     Map<UUID, String> discardFileNamesByDetailId = new HashMap<>();
     for (Path discardFile : discardFiles) {
-      String discardFileName = discardFile.getFileName().toString();
+      String discardFileName = discardFile.getFileName().toString()
+        .replace(AESUtils.CIPHER_EXTENSION, "");
       if (!discardFileName.startsWith(DISCARD_ARCHIVE_PREFIX)) {
         continue;
       }

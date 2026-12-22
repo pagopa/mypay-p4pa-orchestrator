@@ -198,7 +198,7 @@ public class AESUtils {
   }
 
   /** A ciphered file should have {@link #CIPHER_EXTENSION} extension  */
-  private static Path resolveCipherFilePath(Path filePath, String fileName) {
+  public static Path resolveCipherFilePath(Path filePath, String fileName) {
     Path cipherFilePath;
     if(fileName.endsWith(CIPHER_EXTENSION)) {
       cipherFilePath = filePath.resolve(fileName);
