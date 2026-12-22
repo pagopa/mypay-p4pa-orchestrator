@@ -12,6 +12,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.utils.MigrationFileExecutionDetailSta
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionTransferOutcomeValidator;
 import it.gov.pagopa.pu.migration.dto.generated.UploadDetails;
 import it.gov.pagopa.pu.migration.dto.generated.Uploads;
+import it.gov.pagopa.pu.migration.dto.generated.UploadsStatusEnum;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,21 +62,26 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
     Map<Long, MigrationFileExecutionDetail> uploadDetailId2MigrationFileDetail =
       correlateDetails(snapshot, existing, file.getFileType());
     boolean missingExisting = snapshot.size() != existing.size();
+    boolean failedUploadWithoutDetails = upload.getStatus() == UploadsStatusEnum.ERROR && snapshot.isEmpty();
     if (isCompleted) {
       validator.validateTerminalReplay(file, upload, !missingExisting);
-      return result(file, existing);
+      return result(file, existing, false);
     }
 
     validator.validateRecordTransferOutcome(file, upload);
-    snapshot.forEach(detail -> {
-      MigrationFileExecutionDetail original = uploadDetailId2MigrationFileDetail.get(detail.getUploadDetailId());
-      detailMapper.updateMigrationFileExecutionDetail(original, detail);
-    });
+    if (failedUploadWithoutDetails) {
+      markWaitingDetailsFailed(existing, upload.getErrorDescription());
+    } else {
+      snapshot.forEach(detail -> {
+        MigrationFileExecutionDetail original = uploadDetailId2MigrationFileDetail.get(detail.getUploadDetailId());
+        detailMapper.updateMigrationFileExecutionDetail(original, detail);
+      });
+    }
     file.setUploadStatus(upload.getStatus());
-    if (!existing.isEmpty() && !snapshot.isEmpty()) {
+    if (!existing.isEmpty() && (failedUploadWithoutDetails || !snapshot.isEmpty())) {
       detailRepository.saveAll(existing);
     }
-    return result(fileRepository.save(file), existing);
+    return result(fileRepository.save(file), existing, failedUploadWithoutDetails);
   }
 
   public record TransferOutcomeRecordingResult(
@@ -86,10 +92,20 @@ public class MigrationFileExecutionTransferOutcomeService extends MigrationFileE
 
   private TransferOutcomeRecordingResult result(
     MigrationFileExecution fileExecution,
-    List<MigrationFileExecutionDetail> details
+    List<MigrationFileExecutionDetail> details,
+    boolean completeWhenNoDetails
   ) {
     return new TransferOutcomeRecordingResult(
-      fileExecution, hasCompleteDetailOutcomes(details), hasDiscardEvidence(details));
+      fileExecution, completeWhenNoDetails || hasCompleteDetailOutcomes(details), hasDiscardEvidence(details));
+  }
+
+  private void markWaitingDetailsFailed(List<MigrationFileExecutionDetail> details, String errorDescription) {
+    details.stream()
+      .filter(detail -> detail.getStatus() == MigrationFileExecutionDetailStatus.WAITING_PU)
+      .forEach(detail -> {
+        detail.setStatus(MigrationFileExecutionDetailStatus.FAILED);
+        detail.setErrorDescription(errorDescription);
+      });
   }
 
   private boolean hasCompleteDetailOutcomes(List<MigrationFileExecutionDetail> details) {
