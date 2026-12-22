@@ -715,7 +715,7 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
   }
 
   @Test
-  void givenPuUploadErrorWithoutDetailsWhenRecordTransferOutcomeThenDefersOutcomeAndPreservesDetails() {
+  void givenPuUploadErrorWithoutDetailsWhenRecordTransferOutcomeThenFailsWaitingDetails() {
     MigrationFileExecutionDetail waiting = exportedDetail();
     MigrationFileExecutionDetail completed = exportedDetail("IPA_TEST_3-organizations.csv");
     completed.setStatus(MigrationFileExecutionDetailStatus.COMPLETED);
@@ -723,15 +723,36 @@ class MigrationFileExecutionTransferOutcomeServiceTest {
     completed.setNumCorrectlyImportedRows(10L);
     prepare(List.of(waiting, completed));
     when(fileRepositoryMock.save(file)).thenReturn(file);
+    Uploads upload = upload(UploadsStatusEnum.ERROR).errorDescription("PU upload failed");
 
-    service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.ERROR), List.of());
+    MigrationFileExecutionTransferOutcomeService.TransferOutcomeRecordingResult result =
+      service.recordTransferOutcome(FILE_ID, upload, List.of());
 
+    assertTrue(result.hasCompleteDetailOutcomes());
     assertEquals(WAITING_PU, file.getStatus());
+    assertEquals(UploadsStatusEnum.ERROR, file.getUploadStatus());
     verifyReads();
     assertEquals(DETAIL_ID, waiting.getId());
     assertEquals("IPA_TEST_2", waiting.getIpaCode());
-    assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, waiting.getStatus());
+    assertEquals(MigrationFileExecutionDetailStatus.FAILED, waiting.getStatus());
+    assertEquals("PU upload failed", waiting.getErrorDescription());
     assertEquals(MigrationFileExecutionDetailStatus.COMPLETED, completed.getStatus());
+    verify(detailRepositoryMock).saveAll(List.of(waiting, completed));
+    verify(fileRepositoryMock).save(file);
+  }
+
+  @Test
+  void givenPuUploadErrorWithoutLocalDetailsWhenRecordTransferOutcomeThenCompletesOutcomeCollection() {
+    prepare(List.of());
+    when(fileRepositoryMock.save(file)).thenReturn(file);
+
+    MigrationFileExecutionTransferOutcomeService.TransferOutcomeRecordingResult result =
+      service.recordTransferOutcome(FILE_ID, upload(UploadsStatusEnum.ERROR), List.of());
+
+    assertTrue(result.hasCompleteDetailOutcomes());
+    assertEquals(UploadsStatusEnum.ERROR, file.getUploadStatus());
+    assertFalse(result.hasDiscardEvidence());
+    verifyReads();
     verify(fileRepositoryMock).save(file);
   }
 
