@@ -429,7 +429,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
 
   private static Stream<Arguments> invalidRows() {
     return Stream.of(
-      Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA;IUV1\nOTHER;IUV2\n", "INVALID_REJECT_IPA"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA;\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\n\" \"\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ORGANIZATIONS, "Ipa Code\nIPA\nBAD|IPA\n", "INVALID_REJECT_LOGICAL_KEY"),
       Arguments.of(MigrationFileType.ORG_SIL_SERVICES, "Ipa Code;ApplicationName\nIPA;app\nOTHER;app\n", "INVALID_REJECT_IPA"),
