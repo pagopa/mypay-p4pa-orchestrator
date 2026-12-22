@@ -9,7 +9,11 @@ import io.micrometer.tracing.otel.bridge.Slf4JEventListener;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.ContextStorage;
 import io.opentelemetry.context.Scope;
+import io.opentelemetry.sdk.common.CompletableResultCode;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
+import io.opentelemetry.sdk.trace.export.SpanExporter;
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.config.AsyncConfiguration;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
@@ -170,7 +174,9 @@ class MigrationPlanExecutorServiceTest {
   void givenTraceWhenExecuteAsyncPlanThenPreservesItAcrossClientScopesAndRestoresWorker(boolean fail)
     throws Exception {
     Map<String, String> previous = MDC.getCopyOfContextMap();
-    try (SdkTracerProvider provider = SdkTracerProvider.builder().build()) {
+    // Without a span processor the SDK hands out a no-op tracer, which yields invalid spans
+    try (SdkTracerProvider provider = SdkTracerProvider.builder()
+      .addSpanProcessor(SimpleSpanProcessor.create(new NoopSpanExporter())).build()) {
       io.opentelemetry.api.trace.Tracer otelTracer = provider.get("migration-test");
       Slf4JEventListener listener = new Slf4JEventListener();
       Tracer tracer = new OtelTracer(otelTracer, new OtelCurrentTraceContext(), listener::onEvent);
@@ -281,6 +287,23 @@ class MigrationPlanExecutorServiceTest {
       operations(executed, MigrationFileType.ORGANIZATIONS));
 
     assertEquals(Set.of(MigrationFileType.ORGANIZATIONS), executed);
+  }
+
+  private static class NoopSpanExporter implements SpanExporter {
+    @Override
+    public CompletableResultCode export(java.util.Collection<SpanData> spans) {
+      return CompletableResultCode.ofSuccess();
+    }
+
+    @Override
+    public CompletableResultCode flush() {
+      return CompletableResultCode.ofSuccess();
+    }
+
+    @Override
+    public CompletableResultCode shutdown() {
+      return CompletableResultCode.ofSuccess();
+    }
   }
 
   private void visitPlan(MigrationFileType fileType, Set<MigrationFileType> visited) {
