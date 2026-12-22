@@ -58,7 +58,7 @@ public class MigrationOutcomeFinalizationService {
     }
 
     MigrationFileExecutionStatus outcome = resolveOutcome(details);
-    file.setStatus(resolveUploadErrorOutcome(file, outcome));
+    file.setStatus(resolveUploadErrorOutcome(file, outcome, details));
   }
 
   private void finalizeWithoutDetails(MigrationFileExecution file) {
@@ -73,16 +73,28 @@ public class MigrationOutcomeFinalizationService {
 
   private MigrationFileExecutionStatus resolveUploadErrorOutcome(
     MigrationFileExecution file,
-    MigrationFileExecutionStatus outcome
+    MigrationFileExecutionStatus outcome,
+    List<MigrationFileExecutionDetail> details
   ) {
     if (file.getUploadStatus() != UploadsStatusEnum.ERROR) {
       return outcome;
     }
-    if (outcome == MigrationFileExecutionStatus.WARNING) {
+    if (outcome == MigrationFileExecutionStatus.WARNING || isTotalRejectionOutcome(details)) {
       file.setUploadStatus(UploadsStatusEnum.COMPLETED);
       return outcome;
     }
     return MigrationFileExecutionStatus.FAILED;
+  }
+
+  private boolean isTotalRejectionOutcome(List<MigrationFileExecutionDetail> details) {
+    boolean hasFailedDetail = details.stream()
+      .anyMatch(detail -> detail.getStatus() == FAILED);
+    boolean hasTotalRejection = details.stream()
+      .anyMatch(detail -> detail.getNumTotalRows() != null
+        && detail.getNumTotalRows() > 0
+        && detail.getNumCorrectlyImportedRows() != null
+        && detail.getNumCorrectlyImportedRows() == 0);
+    return !hasFailedDetail && hasTotalRejection;
   }
 
   private MigrationFileExecutionStatus resolveOutcome(List<MigrationFileExecutionDetail> details) {

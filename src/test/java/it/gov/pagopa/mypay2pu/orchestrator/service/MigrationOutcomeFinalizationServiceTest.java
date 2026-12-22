@@ -93,8 +93,9 @@ class MigrationOutcomeFinalizationServiceTest {
   }
 
   @Test
-  void givenFullyRejectedDetailAmongPartialImportsWhenFinalizeNodeThenReturnsFailed() {
+  void givenPuUploadErrorAndFullyRejectedDetailWhenFinalizeNodeThenFailsFileButCompletesUpload() {
     MigrationFileExecution file = fileExecution();
+    file.setUploadStatus(UploadsStatusEnum.ERROR);
     List<MigrationFileExecutionDetail> details = List.of(
       detail(MigrationFileExecutionDetailStatus.COMPLETED, 1L, 1L),
       detail(MigrationFileExecutionDetailStatus.COMPLETED, 100L, 0L)
@@ -107,6 +108,7 @@ class MigrationOutcomeFinalizationServiceTest {
     List<MigrationFileExecution> result = service.finalizeNode(migrationId, MigrationFileType.ORGANIZATIONS);
 
     assertEquals(MigrationFileExecutionStatus.FAILED, result.get(0).getStatus());
+    assertEquals(UploadsStatusEnum.COMPLETED, result.get(0).getUploadStatus());
     verify(fileRepositoryMock).findAllByMigrationIdAndFileTypeOrderByCreationDateAscIdAsc(
       migrationId, MigrationFileType.ORGANIZATIONS);
     verify(detailRepositoryMock).findAllByMigrationFileExecutionId(file.getId());
