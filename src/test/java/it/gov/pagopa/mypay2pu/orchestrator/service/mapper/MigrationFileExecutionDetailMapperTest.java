@@ -67,13 +67,14 @@ class MigrationFileExecutionDetailMapperTest {
     );
 
     checkNotNullFields(result, "id", "creationDate", "updateDate", "updateTraceId",
-      "uploadDetailId", "errorDescription", "discardFileName", "numTotalRows", "numCorrectlyImportedRows");
+      "uploadDetailId", "errorDescription", "discardFileName", "sourceFileName", "numTotalRows", "numCorrectlyImportedRows");
     assertEquals(FILE_EXECUTION_ID, result.getMigrationFileExecutionId());
     assertEquals("IPA_TEST_2-dovuti-C140-Secondario-1_4.csv", result.getFileName());
     assertEquals(500L, result.getFileSize());
     assertEquals(MigrationFileExecutionDetailStatus.EXPORTED, result.getStatus());
     assertEquals("IPA_TEST_2", result.getIpaCode());
     assertNull(result.getUploadDetailId());
+    assertNull(result.getSourceFileName());
     assertNull(result.getNumTotalRows());
     assertNull(result.getNumCorrectlyImportedRows());
   }
@@ -115,9 +116,10 @@ class MigrationFileExecutionDetailMapperTest {
     MigrationFileExecutionDetail result = mapper.toMigrationFileExecutionDetail(FILE_EXECUTION_ID, fileName, 500L);
 
     checkNotNullFields(result, "id", "creationDate", "updateDate", "updateTraceId",
-      "uploadDetailId", "errorDescription", "discardFileName", "numTotalRows", "numCorrectlyImportedRows");
+      "uploadDetailId", "errorDescription", "discardFileName", "sourceFileName", "numTotalRows", "numCorrectlyImportedRows");
     assertEquals(ipaCode, result.getIpaCode());
     assertEquals(fileName, result.getFileName());
+    assertNull(result.getSourceFileName());
   }
 
   @Test
@@ -136,12 +138,13 @@ class MigrationFileExecutionDetailMapperTest {
     assertEquals(List.of(0L, 0L), result.stream().map(MigrationFileExecutionDetail::getFileSize).toList());
     result.forEach(detail -> {
       checkNotNullFields(detail, "id", "creationDate", "updateDate", "updateTraceId",
-        "uploadDetailId", "errorDescription", "discardFileName", "numTotalRows", "numCorrectlyImportedRows");
+        "uploadDetailId", "errorDescription", "discardFileName", "sourceFileName", "numTotalRows", "numCorrectlyImportedRows");
       assertEquals(FILE_EXECUTION_ID, detail.getMigrationFileExecutionId());
       assertEquals(MigrationFileExecutionDetailStatus.EXPORTED, detail.getStatus());
       assertNull(detail.getUploadDetailId());
       assertNull(detail.getErrorDescription());
       assertNull(detail.getDiscardFileName());
+      assertNull(detail.getSourceFileName());
       assertNull(detail.getNumTotalRows());
       assertNull(detail.getNumCorrectlyImportedRows());
     });
@@ -172,9 +175,10 @@ class MigrationFileExecutionDetailMapperTest {
       result.stream().map(MigrationFileExecutionDetail::getFileName).toList());
     result.forEach(detail -> {
       checkNotNullFields(detail, "id", "creationDate", "updateDate", "updateTraceId",
-        "uploadDetailId", "errorDescription", "discardFileName", "numTotalRows", "numCorrectlyImportedRows");
+        "uploadDetailId", "errorDescription", "discardFileName", "sourceFileName", "numTotalRows", "numCorrectlyImportedRows");
       assertEquals(0L, detail.getFileSize());
       assertEquals(MigrationFileExecutionDetailStatus.EXPORTED, detail.getStatus());
+      assertNull(detail.getSourceFileName());
     });
   }
 
@@ -216,6 +220,7 @@ class MigrationFileExecutionDetailMapperTest {
     result.setCreationDate(createdAt);
     result.setUpdateDate(createdAt);
     result.setUpdateTraceId("trace");
+    result.setSourceFileName("source.csv");
     result.setStatus(MigrationFileExecutionDetailStatus.WAITING_PU);
     UploadDetails detail = new UploadDetails().uploadId(42L).uploadDetailId(123L)
       .fileName(result.getFileName()).fileSize(500L).status(puStatus)
@@ -228,6 +233,7 @@ class MigrationFileExecutionDetailMapperTest {
     assertEquals(detailId, result.getId());
     assertEquals(FILE_EXECUTION_ID, result.getMigrationFileExecutionId());
     assertEquals("IPA_TEST_2-organizations.csv", result.getFileName());
+    assertEquals("source.csv", result.getSourceFileName());
     assertEquals("IPA_TEST_2", result.getIpaCode());
     assertEquals(500L, result.getFileSize());
     assertEquals(createdAt, result.getCreationDate());
@@ -252,7 +258,8 @@ class MigrationFileExecutionDetailMapperTest {
     mapper.updateMigrationFileExecutionDetail(result, detail);
 
     checkNotNullFields(result, "id", "creationDate", "updateDate", "updateTraceId",
-      "errorDescription", "discardFileName");
+      "errorDescription", "discardFileName", "sourceFileName");
+    assertNull(result.getSourceFileName());
     assertEquals(Long.MAX_VALUE, result.getNumTotalRows());
     assertEquals(Long.MAX_VALUE - 1, result.getNumCorrectlyImportedRows());
   }
@@ -282,7 +289,8 @@ class MigrationFileExecutionDetailMapperTest {
       .fileSize(501L).status(IngestionFlowFileStatus.PROCESSING).numCorrectlyImportedRows(4L));
 
     checkNotNullFields(result, "id", "creationDate", "updateDate", "updateTraceId",
-      "numTotalRows", "errorDescription", "discardFileName");
+      "numTotalRows", "errorDescription", "discardFileName", "sourceFileName");
+    assertNull(result.getSourceFileName());
     assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, result.getStatus());
     assertEquals(123L, result.getUploadDetailId());
     assertEquals(501L, result.getFileSize());
@@ -302,7 +310,8 @@ class MigrationFileExecutionDetailMapperTest {
     mapper.updateMigrationFileExecutionDetail(result, detail);
 
     checkNotNullFields(result, "id", "creationDate", "updateDate", "updateTraceId",
-      "errorDescription", "discardFileName", "numTotalRows", "numCorrectlyImportedRows");
+      "errorDescription", "discardFileName", "sourceFileName", "numTotalRows", "numCorrectlyImportedRows");
+    assertNull(result.getSourceFileName());
     assertEquals(500L, result.getFileSize());
     assertEquals(123L, result.getUploadDetailId());
     assertEquals(MigrationFileExecutionDetailStatus.WAITING_PU, result.getStatus());
