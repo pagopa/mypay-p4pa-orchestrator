@@ -416,7 +416,7 @@ class AbstractMigrationExportRejectOnlyOperationTest {
   private static Stream<Arguments> mappings() {
     return Stream.of(
       Arguments.of(MigrationFileType.DEBT_POSITIONS, "Ipa Code;iud\nIPA;IUD1\n", "IUD1"),
-      Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iuv\nIPA; IUV1 \nIPA;IUV2\nIPA;IUV1\n", "IUV1,IUV2"),
+      Arguments.of(MigrationFileType.DEBT_POSITIONS_PAID, "Ipa Code;iud\nIPA; IUD1 \nIPA;IUD2\nIPA;IUD1\n", "IUD1,IUD2"),
       Arguments.of(MigrationFileType.ASSESSMENTS, "Assessment code;Organization IPA code\n CODE1 ;IPA\nCODE2;IPA\n", "CODE1,CODE2"),
       Arguments.of(MigrationFileType.ASSESSMENTS_REGISTRY, "Assessment code;Organization IPA code\nCODE1;IPA\n", "CODE1"),
       Arguments.of(MigrationFileType.TREASURY_CSV_COMPLETE, "Anno Bolletta;Codice Bolletta\n2025;A\n2025;B\n2026;A\n", "2025|A,2025|B,2026|A"),

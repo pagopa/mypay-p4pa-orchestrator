@@ -12,6 +12,6 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = true)
 public class DebtPositionsPaidTransferDiscardDTO extends TransferDiscardDTO {
 
-  @CsvBindByName(column = "iuv")
-  private String iuv;
+  @CsvBindByName(column = "iud")
+  private String iud;
 }

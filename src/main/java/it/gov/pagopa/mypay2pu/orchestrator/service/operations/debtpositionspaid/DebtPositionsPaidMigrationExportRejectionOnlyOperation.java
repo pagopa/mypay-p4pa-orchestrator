@@ -51,7 +51,7 @@ public class DebtPositionsPaidMigrationExportRejectionOnlyOperation extends Abst
                            SingleRejectLogicalKeyCollection keys) {
     while (rows.hasNext()) {
       DebtPositionsPaidTransferDiscardDTO row = rows.next();
-      keys.add(row.getIuv());
+      keys.add(row.getIud());
     }
   }
 }
