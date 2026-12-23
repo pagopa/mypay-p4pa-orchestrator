@@ -162,7 +162,7 @@ class MigrationFileExecutionExportServiceTest {
     MigrationFileExecution exporting = service.markExporting(FILE_EXECUTION_ID, STARTED_AT);
     MigrationFileExecution accepted = service.recordExtractionAccepted(FILE_EXECUTION_ID, "extractor-123");
     MigrationFileExecution exported = service.markExported(
-      FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT
+      FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT, null
     );
 
     assertSame(execution, exporting);
@@ -246,7 +246,7 @@ class MigrationFileExecutionExportServiceTest {
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
 
     MigrationFileExecution result = service.markExported(
-      FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT
+      FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT, null
     );
 
     assertSame(execution, result);
@@ -266,7 +266,7 @@ class MigrationFileExecutionExportServiceTest {
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT, null)
     );
     verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
@@ -281,7 +281,7 @@ class MigrationFileExecutionExportServiceTest {
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT, null)
     );
     verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
@@ -296,7 +296,7 @@ class MigrationFileExecutionExportServiceTest {
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT, null)
     );
     verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
@@ -312,7 +312,7 @@ class MigrationFileExecutionExportServiceTest {
 
     assertThrows(
       ConflictException.class,
-      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT, null)
     );
     verify(migrationFileExecutionRepositoryMock).findById(FILE_EXECUTION_ID);
   }
@@ -452,7 +452,7 @@ class MigrationFileExecutionExportServiceTest {
   void givenNullArchivesWhenMarkExportedThenRejectsBeforeRepositoryLookup() {
     InvalidValueException exception = assertThrows(
       InvalidValueException.class,
-      () -> service.markExported(FILE_EXECUTION_ID, null, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, null, COMPLETED_AT, null)
     );
 
     assertEquals("EXTRACTOR_INVALID_FILE_DETAILS", exception.getCode());
@@ -467,7 +467,7 @@ class MigrationFileExecutionExportServiceTest {
     when(migrationFileExecutionRepositoryMock.save(execution)).thenReturn(execution);
     when(detailMapperMock.toMigrationFileExecutionDetails(FILE_EXECUTION_ID, List.of())).thenReturn(List.of());
 
-    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT);
+    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, List.of(), COMPLETED_AT, null);
 
     assertEquals(MigrationFileExecutionStatus.COMPLETED, result.getStatus());
     assertEquals("", result.getFilePath());
@@ -487,7 +487,7 @@ class MigrationFileExecutionExportServiceTest {
     List<ArchiveFile> archives = List.of(archiveWithoutFiles);
     when(detailMapperMock.toMigrationFileExecutionDetails(FILE_EXECUTION_ID, archives)).thenReturn(List.of());
 
-    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, archives, COMPLETED_AT);
+    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, archives, COMPLETED_AT, null);
 
     assertEquals(MigrationFileExecutionStatus.COMPLETED, result.getStatus());
     assertEquals("archive/organizations.zip", result.getFilePath());
@@ -507,7 +507,7 @@ class MigrationFileExecutionExportServiceTest {
     List<ArchiveFile> errorArchives = List.of(new ArchiveFile("archive/organizations.errors.zip", List.of()));
     when(detailMapperMock.toMigrationFileExecutionDetails(FILE_EXECUTION_ID, errorArchives)).thenReturn(List.of());
 
-    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, errorArchives, COMPLETED_AT);
+    MigrationFileExecution result = service.markExported(FILE_EXECUTION_ID, errorArchives, COMPLETED_AT, null);
 
     assertEquals(MigrationFileExecutionStatus.COMPLETED, result.getStatus());
     assertEquals("archive/organizations.errors.zip", result.getFilePath());
@@ -535,7 +535,7 @@ class MigrationFileExecutionExportServiceTest {
       detailRepositoryMock, new MigrationFileExecutionDetailMapper()
     );
 
-    MigrationFileExecution result = exportService.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT);
+    MigrationFileExecution result = exportService.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT, null);
 
     assertEquals(MigrationFileExecutionStatus.EXPORTED, result.getStatus());
     assertEquals("archive/organizations.zip", result.getFilePath());
@@ -556,7 +556,7 @@ class MigrationFileExecutionExportServiceTest {
 
     InvalidValueException result = assertThrows(
       InvalidValueException.class,
-      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT)
+      () -> service.markExported(FILE_EXECUTION_ID, ARCHIVES, COMPLETED_AT, null)
     );
 
     assertSame(failure, result);

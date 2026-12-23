@@ -2,6 +2,7 @@ package it.gov.pagopa.mypay2pu.orchestrator.service;
 
 import it.gov.pagopa.mypay2pu.extractor.dto.generated.ArchiveFile;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
+import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecutionDetail;
 import it.gov.pagopa.mypay2pu.orchestrator.repository.MigrationFileExecutionDetailRepository;
@@ -10,6 +11,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationFileExecution
 import it.gov.pagopa.mypay2pu.orchestrator.validation.MigrationFileExecutionExportValidator;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -64,7 +66,8 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
   @Transactional
   public MigrationFileExecution markExported(UUID fileExecutionId,
                                             List<ArchiveFile> archives,
-                                            LocalDateTime completedAt) {
+                                            LocalDateTime completedAt,
+                                            String sourceFileName) {
     validator.validateArchiveFiles(archives);
     String filePath = archives.stream().map(archive -> archive.getName().trim()).collect(Collectors.joining(","));
     return update(fileExecutionId, fileExecution -> {
@@ -77,7 +80,9 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
       } else {
         validator.validateMarkCompleted(fileExecution, filePath, completedAt);
       }
+      validateSourceFileName(fileExecutionId, fileExecution, sourceFileName);
       if (hasMigrationFiles && fileExecution.getStatus() != MigrationFileExecutionStatus.EXPORTED) {
+        details.forEach(detail -> detail.setSourceFileName(sourceFileName));
         detailRepository.saveAll(details);
       }
       fileExecution.setStatus(hasMigrationFiles
@@ -86,6 +91,17 @@ public class MigrationFileExecutionExportService extends MigrationFileExecutionS
       fileExecution.setFilePath(filePath);
       fileExecution.setExtractionCompletedAt(completedAt);
     });
+  }
+
+  private void validateSourceFileName(UUID fileExecutionId, MigrationFileExecution fileExecution, String sourceFileName) {
+    if (sourceFileName != null && fileExecution.getStatus() == MigrationFileExecutionStatus.EXPORTED) {
+      List<MigrationFileExecutionDetail> existing = detailRepository.findAllByMigrationFileExecutionId(fileExecutionId);
+      if (existing.isEmpty() || existing.stream()
+        .anyMatch(detail -> !Objects.equals(sourceFileName, detail.getSourceFileName()))) {
+        throw new ConflictException("INVALID_MIGRATION_FILE_EXECUTION_TRANSITION",
+          "Source file name does not match existing export details for " + fileExecutionId);
+      }
+    }
   }
 
   /**

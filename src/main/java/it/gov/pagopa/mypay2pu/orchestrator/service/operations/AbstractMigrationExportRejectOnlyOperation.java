@@ -66,6 +66,10 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
 
   private void exportDiscard(MigrationRequestDto request, MigrationFileExecution source,
                              MigrationFileExecutionDetail detail, List<Path> retrievedFiles) {
+    if (!StringUtils.hasText(detail.getFileName())) {
+      throw new InvalidValueException("INVALID_REJECT_SOURCE_FILE",
+        "Missing source file name for detail " + detail.getId());
+    }
     List<Path> files = discardFileService.retrieveFile(source, detail);
     retrievedFiles.addAll(files);
     for (Path csv : files) {
@@ -75,7 +79,7 @@ public abstract class AbstractMigrationExportRejectOnlyOperation extends Abstrac
         .ipaCodes(List.of(ipaCode))
         .logicalKey(logicalKey)
         .build();
-      super.execute(fileRequest);
+      super.execute(fileRequest, detail.getFileName());
     }
   }
 
