@@ -5,6 +5,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationStatusDto;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.model.MigrationFileExecution;
 import it.gov.pagopa.mypay2pu.orchestrator.service.mapper.MigrationStatusMapper;
@@ -38,6 +39,19 @@ class MigrationStatusResolverTest {
       List.of(file(MigrationFileType.ORGANIZATIONS, fileStatus)));
 
     assertEquals(expected, result);
+  }
+
+  @Test
+  void givenSkippedRejectTypeWhenResolveTransferStatusThenWaitsUntilPlanFinishes() {
+    MigrationExecution execution = execution(MigrationFileType.ORGANIZATIONS, MigrationFileType.ORG_SIL_SERVICES);
+    execution.setOrchestrationMode(OrchestrationMode.REJECTS_ONLY);
+    List<MigrationFileExecution> files = List.of(file(MigrationFileType.ORGANIZATIONS, MigrationFileExecutionStatus.WARNING));
+
+    assertEquals(MigrationExecutionStatus.RUNNING, resolver.resolveTransferStatus(execution, files));
+    assertEquals(MigrationExecutionStatus.WARNING, resolver.resolveTransferStatusAfterPlan(execution, files));
+    execution.setStatus(MigrationExecutionStatus.WARNING);
+    assertEquals(MigrationExecutionStatus.WARNING, resolver.resolveTransferStatus(execution, files));
+    assertTrue(resolver.hasAllSelectedFiles(execution, files));
   }
 
   @Test

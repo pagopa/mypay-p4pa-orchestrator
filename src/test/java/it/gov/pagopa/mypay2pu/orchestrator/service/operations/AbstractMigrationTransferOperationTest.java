@@ -8,6 +8,7 @@ import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationSer
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationAction;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.IllegalStateBusinessException;
@@ -91,6 +92,33 @@ class AbstractMigrationTransferOperationTest {
       childOperationMock,
       outcomeFinalizationServiceMock
     );
+  }
+
+  @Test
+  void givenRejectsOnlyWithoutExportedFilesWhenExecuteThenSkipsTransfer() {
+    MigrationRequestDto request = request(List.of("ORG_IPA")).orchestrationMode(OrchestrationMode.REJECTS_ONLY);
+    when(transferServiceMock.findByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of());
+
+    operation(MigrationFileType.ORGANIZATIONS).execute(request);
+
+    verify(transferServiceMock).findByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+  }
+
+  @Test
+  void givenRejectsOnlyWithExportedFilesWhenExecuteThenCollectsTransferOutcome() {
+    MigrationRequestDto request = request(List.of("ORG_IPA")).orchestrationMode(OrchestrationMode.REJECTS_ONLY);
+    MigrationFileExecution file = acceptedUploadExecution(
+      exportedExecution(MigrationFileType.ORGANIZATIONS, "organizations.zip"));
+    when(transferServiceMock.findByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(file));
+    when(outcomeFinalizationServiceMock.finalizeNode(MIGRATION_ID, MigrationFileType.ORGANIZATIONS))
+      .thenReturn(List.of(file));
+
+    operation(MigrationFileType.ORGANIZATIONS).execute(request);
+
+    verify(transferServiceMock).findByMigrationIdAndFileType(MIGRATION_ID, MigrationFileType.ORGANIZATIONS);
+    verify(transferOutcomeCollectorMock).collect(file);
   }
 
   @Test

@@ -4,6 +4,7 @@ import it.gov.pagopa.mypay2pu.extractor.dto.generated.MigrationFileType;
 import it.gov.pagopa.mypay2pu.orchestrator.connector.pu.migration.PuMigrationService;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationFileExecutionStatus;
 import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.MigrationRequestDto;
+import it.gov.pagopa.mypay2pu.orchestrator.dto.generated.OrchestrationMode;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.BaseBusinessException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.ConflictException;
 import it.gov.pagopa.mypay2pu.orchestrator.exception.IllegalStateBusinessException;
@@ -66,7 +67,12 @@ public abstract class AbstractMigrationTransferOperation implements MigrationTra
   @Override
   public final void execute(MigrationRequestDto request) {
     UUID migrationId = request.getMigrationId();
-    List<MigrationFileExecution> fileExecutions = transferService.findRequiredByMigrationIdAndFileType(migrationId, fileType);
+    List<MigrationFileExecution> fileExecutions = request.getOrchestrationMode() == OrchestrationMode.REJECTS_ONLY
+      ? transferService.findByMigrationIdAndFileType(migrationId, fileType)
+      : transferService.findRequiredByMigrationIdAndFileType(migrationId, fileType);
+    if (request.getOrchestrationMode() == OrchestrationMode.REJECTS_ONLY && fileExecutions.isEmpty()) {
+      return;
+    }
 
     for (MigrationFileExecution fileExecution : fileExecutions) {
       MigrationFileExecutionStatus status = fileExecution.getStatus();
